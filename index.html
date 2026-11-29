@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"
+    />
+    <meta name="theme-color" content="#1a1c1e" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="description" content="Personal gym log that works offline." />
+    <title>Gym Log</title>
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" type="image/png" href="icons/icon-192.png" />
+    <link rel="stylesheet" href="css/app.css" />
+    <script type="module" src="js/main.js"></script>
+  </head>
+  <body>
+    <div class="app">
+      <header class="topbar">
+        <h1 id="title" class="topbar-title" hidden></h1>
+        <span id="sync" class="sync" role="status" aria-live="polite" hidden></span>
+      </header>
+      <main id="view" class="view"></main>
+      <div id="banner" class="banner" role="status" hidden></div>
+      <nav id="nav" class="nav" aria-label="Main" hidden></nav>
+    </div>
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    <noscript>Gym Log needs JavaScript turned on.</noscript>
+  </body>
+</html>
