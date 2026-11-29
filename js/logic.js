@@ -32,8 +32,119 @@ export function clampInt(value, min, max) {
   return Math.min(max, Math.max(min, n));
 }
 
+export function formatShortDate(key) {
+  return parseDateKey(key).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+}
+
 // Short random id for workouts, days and exercises.
 export function newId() {
   const bytes = crypto.getRandomValues(new Uint8Array(9));
   return Array.from(bytes, (b) => b.toString(36).padStart(2, '0')).join('').slice(0, 14);
+}
+
+// ---------- Numbers ----------
+
+export const MAX_REPS = 999;
+export const MAX_KG = 9999;
+
+// Accepts digits only. Returns null for empty or invalid input.
+export function parseReps(text) {
+  const t = String(text).trim();
+  if (!/^\d+$/.test(t)) return null;
+  return Math.min(MAX_REPS, Number(t));
+}
+
+// Accepts '82.5' and '82,5' (some Android keyboards show a comma).
+export function parseKg(text) {
+  const t = String(text).trim().replace(',', '.');
+  if (!/^\d+(\.\d*)?$|^\.\d+$/.test(t)) return null;
+  return Math.min(MAX_KG, Math.round(Number(t) * 100) / 100);
+}
+
+export function formatKg(kg) {
+  return String(Math.round(Number(kg) * 100) / 100);
+}
+
+export function cleanName(text, max = 40) {
+  return String(text ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
+}
+
+// ---------- Workouts ----------
+
+const timeOf = (w) => w.finishedAt ?? w.startedAt ?? 0;
+
+// Every workout across all month documents, newest first.
+export function allWorkouts(months) {
+  const list = [];
+  for (const month of Object.values(months ?? {})) {
+    for (const workout of Object.values(month?.workouts ?? {})) list.push(workout);
+  }
+  return list.sort((a, b) => b.date.localeCompare(a.date) || timeOf(b) - timeOf(a));
+}
+
+// The day after the one most recently finished, wrapping around the split.
+export function suggestNextDay(days, workouts) {
+  if (!days.length) return null;
+  const last = workouts.find((w) => w.status === 'done' && days.some((d) => d.id === w.dayId));
+  if (!last) return days[0];
+  const index = days.findIndex((d) => d.id === last.dayId);
+  return days[(index + 1) % days.length];
+}
+
+// Done sets from the most recent finished workout with this exercise, on or
+// before `onOrBefore` (a date key), skipping the workout being edited.
+export function lastPerformance(workouts, exId, { excludeId = null, onOrBefore = null } = {}) {
+  for (const w of workouts) {
+    if (w.id === excludeId || w.status !== 'done') continue;
+    if (onOrBefore && w.date > onOrBefore) continue;
+    const ex = w.exercises?.find((e) => e.exId === exId && e.sets.some((s) => s.done));
+    if (ex) {
+      return {
+        workoutId: w.id,
+        date: w.date,
+        sets: ex.sets.filter((s) => s.done).map((s) => ({ reps: s.reps, kg: s.kg })),
+      };
+    }
+  }
+  return null;
+}
+
+// New sets for an exercise: `count` sets, values from last time where possible,
+// otherwise from the split target, otherwise 8 reps at 0 kg.
+export function prefillSets(count, target, last) {
+  const n = Math.max(1, count || last?.sets.length || 3);
+  return Array.from({ length: n }, (_, i) => {
+    const source = last?.sets[i] ?? last?.sets[last.sets.length - 1] ?? target ?? { reps: 8, kg: 0 };
+    return { reps: source.reps, kg: source.kg, done: false };
+  });
+}
+
+// Heavier is better; at equal weight, more reps is better.
+export function compareSet(current, previous) {
+  if (!current || !previous) return null;
+  if (current.kg !== previous.kg) return current.kg > previous.kg ? 'better' : 'worse';
+  if (current.reps !== previous.reps) return current.reps > previous.reps ? 'better' : 'worse';
+  return 'same';
+}
+
+export function countSets(workout) {
+  let done = 0;
+  let total = 0;
+  for (const ex of workout.exercises ?? []) {
+    for (const set of ex.sets) {
+      total += 1;
+      if (set.done) done += 1;
+    }
+  }
+  return { done, total };
+}
+
+// Moves an item in a copy of the array. Returns the same array if the move is out of range.
+export function moveItem(list, index, delta) {
+  const target = index + delta;
+  if (target < 0 || target >= list.length) return list;
+  const copy = [...list];
+  const [item] = copy.splice(index, 1);
+  copy.splice(target, 0, item);
+  return copy;
 }

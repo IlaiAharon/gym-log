@@ -1,0 +1,256 @@
+// Split editor: #/split lists the days, #/split/{dayId} edits one day.
+import { h, clear, ICONS, toast, confirmDialog, promptDialog, pickExercise } from '../ui.js';
+import { parseReps, parseKg, formatKg } from '../logic.js';
+
+export function title({ repo, params }) {
+  return (params[0] && repo.getDay(params[0])?.name) || 'Split';
+}
+
+export function render(el, ctx) {
+  const { repo, params } = ctx;
+  const draw = () => {
+    // Don't redraw under the user's fingers while they type a target.
+    if (el.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;
+    const dayId = params[0];
+    clear(el).append(dayId ? dayEditor(ctx, dayId) : dayList(ctx));
+  };
+  return repo.subscribe(draw);
+}
+
+// ---------- Day list ----------
+
+function dayList({ repo, navigate }) {
+  const days = repo.getDays();
+
+  async function addDay() {
+    const name = await promptDialog({
+      title: 'New workout day',
+      label: 'Day name',
+      placeholder: 'For example Push',
+      confirmLabel: 'Add day',
+    });
+    if (!name) return;
+    const id = repo.addDay(name);
+    if (id) navigate(`#/split/${id}`);
+  }
+
+  if (!days.length) {
+    return h(
+      'section',
+      { class: 'page' },
+      h(
+        'div',
+        { class: 'empty' },
+        h('h2', { class: 'empty-title' }, 'No workout days yet'),
+        h(
+          'p',
+          { class: 'empty-body' },
+          'Add the days you rotate through, like Push, Pull and Legs. Each day holds its exercises with target sets, reps and weight.',
+        ),
+      ),
+      h('div', { class: 'page-actions' }, h('button', { class: 'btn btn-big', type: 'button', onclick: addDay }, 'Add your first day')),
+    );
+  }
+
+  return h(
+    'section',
+    { class: 'page' },
+    h('p', { class: 'page-hint' }, 'You go through these days in order. Home suggests the next one.'),
+    h(
+      'ol',
+      { class: 'day-list' },
+      days.map((day, i) =>
+        h(
+          'li',
+          { class: 'day-row' },
+          h(
+            'a',
+            { class: 'day-open', href: `#/split/${day.id}` },
+            h('span', { class: 'day-name' }, day.name),
+            h(
+              'span',
+              { class: 'day-meta' },
+              day.exercises.length === 1 ? '1 exercise' : `${day.exercises.length} exercises`,
+            ),
+          ),
+          h('button', {
+            class: 'icon-btn',
+            type: 'button',
+            'aria-label': `Move ${day.name} up`,
+            disabled: i === 0,
+            html: ICONS.up,
+            onclick: () => repo.moveDay(day.id, -1),
+          }),
+          h('button', {
+            class: 'icon-btn',
+            type: 'button',
+            'aria-label': `Move ${day.name} down`,
+            disabled: i === days.length - 1,
+            html: ICONS.down,
+            onclick: () => repo.moveDay(day.id, 1),
+          }),
+        ),
+      ),
+    ),
+    h('div', { class: 'page-actions' }, h('button', { class: 'btn btn-big btn-quiet', type: 'button', onclick: addDay }, 'Add day')),
+  );
+}
+
+// ---------- One day ----------
+
+function dayEditor({ repo, navigate }, dayId) {
+  const day = repo.getDay(dayId);
+  if (!day) {
+    return h(
+      'section',
+      { class: 'page' },
+      h('div', { class: 'empty' }, h('h2', { class: 'empty-title' }, 'This day was deleted'), h('p', { class: 'empty-body' }, 'Pick another day from your split.')),
+      h('div', { class: 'page-actions' }, h('a', { class: 'btn btn-big btn-quiet', href: '#/split' }, 'Back to split')),
+    );
+  }
+
+  async function rename() {
+    const name = await promptDialog({ title: 'Rename day', label: 'Day name', value: day.name, confirmLabel: 'Save name' });
+    if (name) repo.renameDay(day.id, name);
+  }
+
+  async function remove() {
+    const ok = await confirmDialog({
+      title: `Delete ${day.name}?`,
+      body: 'It’s removed from your split. Workouts you already logged on this day stay in your history.',
+      confirmLabel: 'Delete day',
+      danger: true,
+    });
+    if (!ok) return;
+    repo.deleteDay(day.id);
+    navigate('#/split');
+    toast(`${day.name} deleted`);
+  }
+
+  async function addExercise() {
+    const picked = await pickExercise({
+      title: `Add to ${day.name}`,
+      exercises: Object.entries(repo.getCatalog()).map(([id, e]) => ({ id, name: e.name })),
+    });
+    if (picked) repo.addExerciseToDay(day.id, picked.name);
+  }
+
+  return h(
+    'section',
+    { class: 'page' },
+    h(
+      'div',
+      { class: 'page-bar' },
+      h('a', { class: 'back-link', href: '#/split' }, h('span', { html: ICONS.back }), 'All days'),
+      h('button', { class: 'btn btn-small btn-quiet', type: 'button', onclick: rename }, 'Rename'),
+    ),
+    day.exercises.length
+      ? h(
+          'ol',
+          { class: 'target-list' },
+          day.exercises.map((t, i) => targetRow(repo, day, t, i)),
+        )
+      : h(
+          'div',
+          { class: 'empty' },
+          h('h2', { class: 'empty-title' }, 'No exercises yet'),
+          h('p', { class: 'empty-body' }, 'Add the exercises you do on this day, in the order you do them.'),
+        ),
+    h(
+      'div',
+      { class: 'page-actions' },
+      h('button', { class: 'btn btn-big', type: 'button', onclick: addExercise }, 'Add exercise'),
+      h('button', { class: 'btn btn-danger-quiet', type: 'button', onclick: remove }, 'Delete day'),
+    ),
+  );
+}
+
+function targetRow(repo, day, target, index) {
+  const name = repo.exerciseName(target.exId);
+
+  async function renameExercise() {
+    const next = await promptDialog({ title: 'Rename exercise', label: 'Exercise name', value: name, confirmLabel: 'Save name' });
+    if (!next || next === name) return;
+    if (repo.renameExercise(target.exId, next)) toast('Renamed. Past workouts keep the old name.');
+    else toast(`You already have an exercise called “${next}”.`);
+  }
+
+  async function removeExercise() {
+    const ok = await confirmDialog({
+      title: `Remove ${name} from ${day.name}?`,
+      body: 'Past workouts and progress for this exercise stay as they are.',
+      confirmLabel: 'Remove',
+      danger: true,
+    });
+    if (ok) repo.removeExerciseFromDay(day.id, index);
+  }
+
+  const field = (label, value, inputmode, parse, key, display) => {
+    const input = h('input', {
+      class: 'num-field',
+      type: 'text',
+      inputmode,
+      value: display(value),
+      autocomplete: 'off',
+      enterkeyhint: 'done',
+      'aria-label': `${label} for ${name}`,
+    });
+    input.addEventListener('focus', () => {
+      input.select();
+      input.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    });
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') input.blur();
+    });
+    input.addEventListener('change', () => {
+      const parsed = parse(input.value);
+      if (parsed === null) {
+        input.value = display(value);
+        toast(`Enter a number for ${label.toLowerCase()}.`);
+        return;
+      }
+      repo.setTarget(day.id, index, { [key]: parsed });
+    });
+    return h('label', { class: 'target-field' }, h('span', { class: 'target-label' }, label), input);
+  };
+
+  return h(
+    'li',
+    { class: 'target-row' },
+    h(
+      'div',
+      { class: 'target-head' },
+      h('button', { class: 'target-name', type: 'button', onclick: renameExercise, 'aria-label': `Rename ${name}` }, name),
+      h('button', {
+        class: 'icon-btn',
+        type: 'button',
+        'aria-label': `Move ${name} up`,
+        disabled: index === 0,
+        html: ICONS.up,
+        onclick: () => repo.moveExerciseInDay(day.id, index, -1),
+      }),
+      h('button', {
+        class: 'icon-btn',
+        type: 'button',
+        'aria-label': `Move ${name} down`,
+        disabled: index === day.exercises.length - 1,
+        html: ICONS.down,
+        onclick: () => repo.moveExerciseInDay(day.id, index, 1),
+      }),
+      h('button', {
+        class: 'icon-btn',
+        type: 'button',
+        'aria-label': `Remove ${name} from ${day.name}`,
+        html: ICONS.close,
+        onclick: removeExercise,
+      }),
+    ),
+    h(
+      'div',
+      { class: 'target-fields' },
+      field('Sets', target.sets, 'numeric', parseReps, 'sets', String),
+      field('Reps', target.reps, 'numeric', parseReps, 'reps', String),
+      field('Kg', target.kg, 'decimal', parseKg, 'kg', formatKg),
+    ),
+  );
+}

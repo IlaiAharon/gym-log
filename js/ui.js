@@ -44,7 +44,152 @@ export const ICONS = {
   ),
   minus: svg('<path d="M5 12h14"/>'),
   plus: svg('<path d="M12 5v14M5 12h14"/>'),
+  split: svg('<path d="M4 6h16M4 12h16M4 18h10"/>'),
+  up: svg('<path d="m6 15 6-6 6 6"/>'),
+  down: svg('<path d="m6 9 6 6 6-6"/>'),
+  close: svg('<path d="M6 6l12 12M18 6 6 18"/>'),
+  more: svg('<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>'),
+  check: svg('<path d="m5 12.5 4.5 4.5L19 7.5"/>'),
+  chevron: svg('<path d="m9 6 6 6-6 6"/>'),
+  back: svg('<path d="m15 6-6 6 6 6"/>'),
 };
+
+// Opens a bottom sheet. build(close) returns its content; close(value) resolves the promise.
+function openSheet(labelId, build, { fullHeight = false } = {}) {
+  return new Promise((resolve) => {
+    const dialog = h('dialog', { class: fullHeight ? 'sheet sheet-tall' : 'sheet', 'aria-labelledby': labelId });
+    let closed = false;
+    const close = (value) => {
+      if (closed) return;
+      closed = true;
+      dialog.close();
+      dialog.remove();
+      resolve(value);
+    };
+    dialog.addEventListener('cancel', (e) => {
+      e.preventDefault();
+      close(null);
+    });
+    dialog.addEventListener('click', (e) => {
+      if (e.target === dialog) close(null);
+    });
+    dialog.append(...[build(close)].flat());
+    document.body.append(dialog);
+    dialog.showModal();
+  });
+}
+
+// Text entry sheet. Resolves the trimmed text, or null when cancelled.
+export function promptDialog({ title, label, value = '', confirmLabel, placeholder = '' }) {
+  return openSheet('prompt-title', (close) => {
+    const input = h('input', {
+      class: 'field',
+      type: 'text',
+      value,
+      placeholder,
+      maxlength: '40',
+      autocomplete: 'off',
+      enterkeyhint: 'done',
+      'aria-label': label,
+    });
+    const submit = () => {
+      const text = input.value.trim();
+      if (text) close(text);
+      else input.focus();
+    };
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') submit();
+    });
+    requestAnimationFrame(() => {
+      input.focus();
+      input.select();
+    });
+    return [
+      h('h2', { id: 'prompt-title', class: 'sheet-title' }, title),
+      h('label', { class: 'field-label' }, label, input),
+      h(
+        'div',
+        { class: 'sheet-actions' },
+        h('button', { class: 'btn btn-quiet', type: 'button', onclick: () => close(null) }, 'Cancel'),
+        h('button', { class: 'btn', type: 'button', onclick: submit }, confirmLabel),
+      ),
+    ];
+  });
+}
+
+// Menu of actions. Resolves the chosen action's id, or null.
+export function actionSheet({ title, actions }) {
+  return openSheet('actions-title', (close) => [
+    h('h2', { id: 'actions-title', class: 'sheet-title' }, title),
+    h(
+      'div',
+      { class: 'sheet-list' },
+      actions.map((a) =>
+        h(
+          'button',
+          { class: a.danger ? 'sheet-item is-danger' : 'sheet-item', type: 'button', onclick: () => close(a.id) },
+          a.label,
+        ),
+      ),
+    ),
+    h('button', { class: 'btn btn-quiet sheet-cancel', type: 'button', onclick: () => close(null) }, 'Cancel'),
+  ]);
+}
+
+// Exercise picker: type to filter known exercises or add a new name.
+// Resolves { id, name } for a known exercise, { id: null, name } for a new one, or null.
+export function pickExercise({ title, exercises }) {
+  return openSheet(
+    'picker-title',
+    (close) => {
+      const sorted = [...exercises].sort((a, b) => a.name.localeCompare(b.name));
+      const input = h('input', {
+        class: 'field',
+        type: 'text',
+        placeholder: 'Search or type a new exercise',
+        maxlength: '40',
+        autocomplete: 'off',
+        enterkeyhint: 'done',
+        'aria-label': 'Exercise name',
+      });
+      const list = h('div', { class: 'sheet-list picker-list' });
+      const render = () => {
+        const text = input.value.replace(/\s+/g, ' ').trim();
+        const query = text.toLowerCase();
+        const matches = sorted.filter((e) => e.name.toLowerCase().includes(query));
+        const exact = sorted.some((e) => e.name.toLowerCase() === query);
+        clear(list).append(
+          ...[
+            text && !exact
+              ? h('button', { class: 'sheet-item is-new', type: 'button', onclick: () => close({ id: null, name: text }) }, `Add “${text}”`)
+              : null,
+            ...matches.map((e) =>
+              h('button', { class: 'sheet-item', type: 'button', onclick: () => close({ id: e.id, name: e.name }) }, e.name),
+            ),
+            !text && !sorted.length ? h('p', { class: 'sheet-body' }, 'Type the name of your first exercise.') : null,
+          ].filter(Boolean),
+        );
+      };
+      input.addEventListener('input', render);
+      input.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter') return;
+        const text = input.value.replace(/\s+/g, ' ').trim();
+        if (!text) return;
+        const known = sorted.find((x) => x.name.toLowerCase() === text.toLowerCase());
+        close(known ? { id: known.id, name: known.name } : { id: null, name: text });
+      });
+      render();
+      requestAnimationFrame(() => input.focus());
+      return [
+        h('h2', { id: 'picker-title', class: 'sheet-title' }, title),
+        input,
+        list,
+        h('button', { class: 'btn btn-quiet sheet-cancel', type: 'button', onclick: () => close(null) }, 'Cancel'),
+      ];
+    },
+    { fullHeight: true },
+  );
+}
 
 let toastTimer;
 export function toast(message) {

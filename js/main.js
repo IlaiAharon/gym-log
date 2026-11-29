@@ -1,11 +1,16 @@
 import { firebaseConfig } from '../firebase-config.js';
 import { h, clear, toast, confirmDialog, ICONS } from './ui.js';
 import * as home from './views/home.js';
+import * as split from './views/split.js';
+import * as workout from './views/workout.js';
 import * as settings from './views/settings.js';
 
+// Screens with a nav entry, then screens reached from inside the app.
 const VIEWS = [
-  { id: 'home', label: 'Home', icon: ICONS.home, module: home },
-  { id: 'settings', label: 'Settings', icon: ICONS.settings, module: settings },
+  { id: 'home', label: 'Home', icon: ICONS.home, module: home, nav: true },
+  { id: 'split', label: 'Split', icon: ICONS.split, module: split, nav: true },
+  { id: 'settings', label: 'Settings', icon: ICONS.settings, module: settings, nav: true },
+  { id: 'workout', module: workout, navAs: 'home' },
 ];
 
 const titleEl = document.getElementById('title');
@@ -13,6 +18,7 @@ const viewEl = document.getElementById('view');
 const navEl = document.getElementById('nav');
 const syncEl = document.getElementById('sync');
 const bannerEl = document.getElementById('banner');
+const resumeEl = document.getElementById('resume');
 
 let fb = null; // firebase.js, loaded only when the config is filled in
 let repo = null;
@@ -50,10 +56,20 @@ async function start() {
       showSignIn();
       return;
     }
-    repo = createRepo(createFirestoreStore(user.uid));
-    repo.subscribe(updateSyncBadge);
+    const current = createRepo(createFirestoreStore(user.uid));
+    repo = current;
+    let shown = false;
+    showMessage('Loading your data…', '');
+    current.subscribe(() => {
+      updateSyncBadge();
+      updateResumeBar();
+      // Wait for the first read (from the offline cache when there's no signal).
+      if (!shown && (current.isLoaded() || current.state.error)) {
+        shown = true;
+        showApp();
+      }
+    });
     requestPersistentStorage();
-    showApp();
   });
 
   window.addEventListener('online', updateSyncBadge);
@@ -67,6 +83,7 @@ function showChrome(visible) {
   navEl.hidden = !visible;
   syncEl.hidden = !visible;
   titleEl.hidden = !visible;
+  if (!visible) resumeEl.hidden = true;
 }
 
 function showMessage(heading, body) {
@@ -141,7 +158,7 @@ function signInErrorMessage(err) {
 function showApp() {
   showChrome(true);
   clear(navEl).append(
-    ...VIEWS.map((v) =>
+    ...VIEWS.filter((v) => v.nav).map((v) =>
       h(
         'a',
         { class: 'nav-item', href: `#/${v.id}`, dataset: { view: v.id } },
@@ -153,26 +170,52 @@ function showApp() {
   renderRoute();
 }
 
-function currentViewId() {
-  const id = location.hash.replace(/^#\/?/, '').split('/')[0];
-  return VIEWS.some((v) => v.id === id) ? id : 'home';
+// '#/split/abc' -> { id: 'split', params: ['abc'] }
+function currentRoute() {
+  const [id, ...params] = location.hash.replace(/^#\/?/, '').split('/');
+  return VIEWS.some((v) => v.id === id) ? { id, params } : { id: 'home', params: [] };
+}
+
+function navigate(hash) {
+  if (location.hash === hash) renderRoute();
+  else location.hash = hash;
 }
 
 function renderRoute() {
-  const id = currentViewId();
+  if (!repo) return;
+  const { id, params } = currentRoute();
   const view = VIEWS.find((v) => v.id === id);
   cleanupView?.();
-  titleEl.textContent = view.module.title;
+  cleanupView = null;
+  const ctx = { repo, user, params, navigate, signOut, checkForUpdate };
+  const { title } = view.module;
+  titleEl.textContent = typeof title === 'function' ? title(ctx) : title;
+  const navId = view.navAs ?? id;
   for (const link of navEl.querySelectorAll('.nav-item')) {
-    const active = link.dataset.view === id;
+    const active = link.dataset.view === navId;
     link.classList.toggle('is-active', active);
     if (active) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   }
   clear(viewEl);
   viewEl.scrollTop = 0;
-  const result = view.module.render(viewEl, { repo, user, signOut, checkForUpdate });
+  const result = view.module.render(viewEl, ctx);
   cleanupView = typeof result === 'function' ? result : null;
+  updateResumeBar();
+}
+
+// "Workout in progress" bar on screens other than the workout and Home (which has its own button).
+function updateResumeBar() {
+  const active = repo?.getActiveWorkout();
+  const show = Boolean(active) && !navEl.hidden && !['workout', 'home'].includes(currentRoute().id);
+  resumeEl.hidden = !show;
+  if (!show) return;
+  if (resumeEl.dataset.workout === `${active.id}:${active.dayName}`) return;
+  resumeEl.dataset.workout = `${active.id}:${active.dayName}`;
+  clear(resumeEl).append(
+    h('p', { class: 'banner-text' }, `${active.dayName} in progress`),
+    h('a', { class: 'btn btn-small', href: '#/workout' }, 'Resume'),
+  );
 }
 
 function updateSyncBadge() {
