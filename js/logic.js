@@ -54,7 +54,7 @@ export function formatDayMonth(key) {
 export const DAY_COLORS = [
   { id: 'yellow', name: 'Yellow', bg: '#ffcc33', fg: '#1d1700' },
   { id: 'blue', name: 'Blue', bg: '#5b93ff', fg: '#06122b' },
-  { id: 'silver', name: 'Silver', bg: '#d5dbe2', fg: '#15181c' },
+  { id: 'silver', name: 'Silver', bg: '#8e99a9', fg: '#15181c' },
   { id: 'violet', name: 'Violet', bg: '#b69cff', fg: '#170d33' },
   { id: 'orange', name: 'Orange', bg: '#ff9a4d', fg: '#241000' },
   { id: 'teal', name: 'Teal', bg: '#3fd0c0', fg: '#03201c' },

@@ -1,8 +1,9 @@
 // Live workout logging: #/workout shows the unfinished workout.
-// A compact table lists every set; the selected set's controls sit in a dock
-// above the nav, under the thumb. The screen works on its own copy of the
-// workout and saves it shortly after each change, so typing never fights with
-// incoming updates.
+// The familiar tracker layout: Time / Volume / Sets at the top, one table per
+// exercise (Set, Previous, Kg, Reps, done), Finish within thumb reach. While a
+// number is being typed, keypad keys (- / + / Next) sit above the keyboard.
+// The screen works on its own copy of the workout and saves it shortly after
+// each change, so typing never fights with incoming updates.
 import { h, clear, ICONS, toast, confirmDialog, actionSheet, pickExercise } from '../ui.js';
 import {
   parseReps,
@@ -12,7 +13,6 @@ import {
   countSets,
   formatDayMonth,
   dateKey,
-  dayColor,
   MAX_REPS,
   MAX_KG,
 } from '../logic.js';
@@ -20,16 +20,20 @@ import {
 const KG_STEP = 2.5;
 const SAVE_DELAY = 600;
 const ARROWS = {
-  better: '<svg viewBox="0 0 12 12" width="11" height="11" aria-hidden="true"><path d="M6 2 11 10H1z" fill="currentColor"/></svg>',
-  worse: '<svg viewBox="0 0 12 12" width="11" height="11" aria-hidden="true"><path d="M6 10 1 2h10z" fill="currentColor"/></svg>',
-  same: '<svg viewBox="0 0 12 12" width="11" height="11" aria-hidden="true"><path d="M2 4h8M2 8h8" stroke="currentColor" stroke-width="1.8"/></svg>',
+  better: '<svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true"><path d="M6 2 11 10H1z" fill="currentColor"/></svg>',
+  worse: '<svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true"><path d="M6 10 1 2h10z" fill="currentColor"/></svg>',
+  same: '<svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true"><path d="M2 4h8M2 8h8" stroke="currentColor" stroke-width="1.8"/></svg>',
+};
+const FIELDS = {
+  kg: { step: KG_STEP, max: MAX_KG, parse: parseKg, format: formatKg, inputmode: 'decimal', label: 'kg' },
+  reps: { step: 1, max: MAX_REPS, parse: parseReps, format: String, inputmode: 'numeric', label: 'reps' },
 };
 
 export function title({ repo }) {
   return repo.getActiveWorkout()?.dayName ?? 'Workout';
 }
 
-export function render(el, { repo, navigate, setDayColor }) {
+export function render(el, { repo, navigate }) {
   const active = repo.getActiveWorkout();
   if (!active) {
     el.append(
@@ -40,7 +44,7 @@ export function render(el, { repo, navigate, setDayColor }) {
           'div',
           { class: 'empty' },
           h('h2', { class: 'empty-title' }, 'No workout in progress'),
-          h('p', { class: 'empty-body' }, 'Start one from Home. It picks the next day in your split.'),
+          h('p', { class: 'empty-body' }, 'Start one from Home. The next day in your split is marked there.'),
         ),
         h('div', { class: 'page-actions' }, h('a', { class: 'btn btn-big', href: '#/home' }, 'Go to Home')),
       ),
@@ -49,7 +53,7 @@ export function render(el, { repo, navigate, setDayColor }) {
   }
 
   const w = structuredClone(active);
-  setDayColor(w.dayId && repo.getDay(w.dayId) ? repo.colorOf(w.dayId) : dayColor(w.dayColor));
+  document.body.classList.add('has-footer');
 
   // ---------- Saving ----------
 
@@ -79,70 +83,54 @@ export function render(el, { repo, navigate, setDayColor }) {
     if (!lastCache.has(exId)) lastCache.set(exId, repo.lastPerformance(exId, { excludeId: w.id, onOrBefore: w.date }));
     return lastCache.get(exId);
   };
-  const prevSet = (exIndex, setIndex) => lastFor(w.exercises[exIndex].exId)?.sets[setIndex];
+  const prevSet = (e, s) => lastFor(w.exercises[e].exId)?.sets[s];
 
-  // ---------- Selection: the set the dock controls ----------
-
-  const firstOpenSet = (fromEx = 0, fromSet = 0) => {
-    for (let e = fromEx; e < w.exercises.length; e++) {
-      const sets = w.exercises[e].sets;
-      for (let s = e === fromEx ? fromSet : 0; s < sets.length; s++) if (!sets[s].done) return { ex: e, set: s };
-    }
-    return null;
-  };
-  let sel = firstOpenSet() ?? lastSet();
-  function lastSet() {
-    const e = w.exercises.length - 1;
-    return e >= 0 ? { ex: e, set: w.exercises[e].sets.length - 1 } : null;
-  }
-  const isSel = (e, s) => sel && sel.ex === e && sel.set === s;
-  const selectedSet = () => (sel ? w.exercises[sel.ex]?.sets[sel.set] : null);
-
-  // ---------- Layout ----------
-
-  const progressFill = h('div', { class: 'wk-bar-fill' });
-  const progressText = h('span');
-  const elapsedText = h('span');
-  const list = h('div', { class: 'exercise-list' });
-  const dock = h('div', { class: 'dock', role: 'region', 'aria-label': 'Current set' });
-  const rows = new Map(); // "e:s" -> { row, kg, reps, change }
+  // ---------- Stats ----------
 
   const isToday = w.date === dateKey();
-  const updateElapsed = () => {
-    if (!isToday) return;
-    const minutes = Math.max(0, Math.round((Date.now() - w.startedAt) / 60000));
-    elapsedText.textContent = `${minutes} min`;
-  };
-  const elapsedTimer = setInterval(updateElapsed, 30000);
+  const timeValue = h('span', { class: 'wk-stat-value' });
+  const volumeValue = h('span', { class: 'wk-stat-value' });
+  const setsValue = h('span', { class: 'wk-stat-value' });
+  const stat = (label, value) => h('div', {}, h('span', { class: 'wk-stat-label' }, label), value);
 
-  function updateProgress() {
+  function updateStats() {
     const { done, total } = countSets(w);
-    progressFill.style.width = total ? `${(done / total) * 100}%` : '0';
-    progressText.textContent = `${done} of ${total} sets`;
+    let volume = 0;
+    for (const ex of w.exercises) for (const s of ex.sets) if (s.done) volume += s.kg * s.reps;
+    volumeValue.textContent = `${Math.round(volume).toLocaleString('en-GB')} kg`;
+    setsValue.textContent = `${done} / ${total}`;
   }
+  function updateTime() {
+    if (!isToday) {
+      timeValue.textContent = formatDayMonth(w.date);
+      return;
+    }
+    const minutes = Math.max(0, Math.floor((Date.now() - w.startedAt) / 60000));
+    timeValue.textContent = minutes >= 60 ? `${Math.floor(minutes / 60)}h ${minutes % 60}min` : `${minutes} min`;
+  }
+  const timeTimer = setInterval(updateTime, 30000);
+
+  // ---------- Exercises ----------
+
+  const list = h('div', { class: 'exercise-list' });
 
   function drawAll() {
-    rows.clear();
     clear(list).append(...w.exercises.map((ex, i) => exerciseBlock(ex, i)));
     if (!w.exercises.length) {
       list.append(
         h('div', { class: 'empty' }, h('h2', { class: 'empty-title' }, 'No exercises'), h('p', { class: 'empty-body' }, 'Add one to keep logging.')),
       );
     }
-    drawDock();
-    updateProgress();
+    updateStats();
   }
 
   function redrawExercise(i) {
     const old = list.querySelector(`[data-ex="${i}"]`);
     if (old) old.replaceWith(exerciseBlock(w.exercises[i], i));
-    updateProgress();
+    updateStats();
   }
 
-  // ---------- Exercise block ----------
-
   function exerciseBlock(ex, exIndex) {
-    for (const key of [...rows.keys()]) if (key.startsWith(`${exIndex}:`)) rows.delete(key);
     const last = lastFor(ex.exId);
     return h(
       'section',
@@ -154,7 +142,7 @@ export function render(el, { repo, navigate, setDayColor }) {
           'div',
           { class: 'exercise-titles' },
           h('h2', { class: 'exercise-name' }, ex.name),
-          h('p', { class: 'exercise-last' }, last ? `Last time ${formatDayMonth(last.date)}` : 'First time logging this'),
+          h('p', { class: 'exercise-last' }, last ? `Previous from ${formatDayMonth(last.date)}` : 'First time logging this'),
         ),
         h('button', {
           class: 'icon-btn',
@@ -168,41 +156,34 @@ export function render(el, { repo, navigate, setDayColor }) {
         'div',
         { class: 'set-head', 'aria-hidden': 'true' },
         h('span', {}, 'Set'),
-        h('span', {}, 'Last'),
+        h('span', {}, 'Previous'),
         h('span', {}, 'Kg'),
         h('span', {}, 'Reps'),
-        h('span'),
+        h('span', { html: ICONS.check.replace('width="24" height="24"', 'width="16" height="16" style="margin:auto"') }),
       ),
       h('ol', { class: 'set-table' }, ex.sets.map((set, i) => setRow(ex, exIndex, set, i))),
       h(
         'button',
         {
-          class: 'add-set',
+          class: 'btn btn-quiet add-set',
           type: 'button',
           onclick: () => {
             const prev = ex.sets[ex.sets.length - 1];
             ex.sets.push({ reps: prev?.reps ?? 8, kg: prev?.kg ?? 0, done: false });
-            sel = { ex: exIndex, set: ex.sets.length - 1 };
             redrawExercise(exIndex);
-            drawDock();
             save();
           },
         },
-        `+ Add set to ${ex.name}`,
+        h('span', { html: ICONS.plus }),
+        'Add set',
       ),
     );
   }
 
   // ---------- Set row ----------
 
-  function rowClass(set, e, s) {
-    return ['set-row', set.done && 'is-done', isSel(e, s) && 'is-current', !set.done && !isSel(e, s) && 'is-pending']
-      .filter(Boolean)
-      .join(' ');
-  }
-
-  function changeLine(el, set, prev, show) {
-    const change = show ? describeChange(set, prev) : null;
+  function changeLine(el, set, prev) {
+    const change = describeChange(set, prev);
     el.hidden = !change;
     if (!change) return;
     el.dataset.result = change.result;
@@ -213,247 +194,113 @@ export function render(el, { repo, navigate, setDayColor }) {
 
   function setRow(ex, exIndex, set, setIndex) {
     const prev = prevSet(exIndex, setIndex);
-    const key = `${exIndex}:${setIndex}`;
     const change = h('span', { class: 'set-change' });
-    changeLine(change, set, prev, set.done || isSel(exIndex, setIndex));
+    changeLine(change, set, prev);
 
-    const cell = (field, inputmode, parse, format, label) => {
+    const cell = (field) => {
+      const f = FIELDS[field];
       const input = h('input', {
         class: 'cell-input',
         type: 'text',
-        inputmode,
-        value: format(set[field]),
+        inputmode: f.inputmode,
+        value: f.format(set[field]),
         autocomplete: 'off',
-        enterkeyhint: 'done',
-        'aria-label': `${ex.name} set ${setIndex + 1} ${label}`,
+        enterkeyhint: 'next',
+        'aria-label': `${ex.name} set ${setIndex + 1} ${f.label}`,
       });
       input.addEventListener('focus', () => {
         input.select();
-        selectQuietly(exIndex, setIndex);
+        activeField = { input, set, field, refresh: () => changeLine(change, set, prev) };
+        updateKeybar();
         setTimeout(() => input.closest('.set-row')?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 250);
       });
       input.addEventListener('input', () => {
-        const parsed = parse(input.value);
+        const parsed = f.parse(input.value);
         if (parsed === null) return;
-        set[field] = parsed;
-        afterValueChange(exIndex, setIndex, { skipRow: input });
+        set[field] = Math.min(f.max, parsed);
+        changeLine(change, set, prev);
+        updateStats();
+        saveSoon();
       });
       input.addEventListener('blur', () => {
-        input.value = format(set[field]);
+        input.value = f.format(set[field]);
+        if (activeField?.input === input) activeField = null;
       });
       input.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') input.blur();
+        if (e.key === 'Enter') focusNext(input);
       });
       return input;
     };
 
-    const kg = cell('kg', 'decimal', parseKg, formatKg, 'kg');
-    const reps = cell('reps', 'numeric', parseReps, String, 'reps');
-
-    const check = h('button', {
-      class: 'check',
-      type: 'button',
-      'aria-pressed': String(set.done),
-      'aria-label': set.done ? `${ex.name} set ${setIndex + 1} done. Tap to undo.` : `Mark ${ex.name} set ${setIndex + 1} done`,
-      html: ICONS.check,
-      onclick: (e) => {
-        e.stopPropagation();
-        toggleDone(exIndex, setIndex);
-      },
-    });
-
-    const row = h(
-      'li',
+    const check = h(
+      'button',
       {
-        class: rowClass(set, exIndex, setIndex),
-        dataset: { key },
-        onclick: (e) => {
-          if (e.target.closest('input, button')) return;
-          select(exIndex, setIndex);
+        class: 'check',
+        type: 'button',
+        'aria-pressed': String(set.done),
+        'aria-label': set.done ? `${ex.name} set ${setIndex + 1} done. Tap to undo.` : `Mark ${ex.name} set ${setIndex + 1} done`,
+        onclick: () => {
+          set.done = !set.done;
+          redrawExercise(exIndex);
+          save();
         },
       },
+      h('span', { class: 'check-box', html: ICONS.check }),
+    );
+
+    return h(
+      'li',
+      { class: set.done ? 'set-row is-done' : 'set-row' },
       h('span', { class: 'set-n' }, String(setIndex + 1)),
-      h('span', { class: 'set-last' }, prev ? `${formatKg(prev.kg)} × ${prev.reps}` : '–', change),
-      kg,
-      reps,
+      h('span', { class: 'set-prev' }, prev ? `${formatKg(prev.kg)} kg × ${prev.reps}` : '–', change),
+      cell('kg'),
+      cell('reps'),
       check,
     );
-    rows.set(key, { row, kg, reps, change });
-    return row;
   }
 
-  // ---------- Changing sets ----------
+  // ---------- Keypad keys above the keyboard ----------
 
-  // Keeps the row, the dock and the comparison in step after a value changes.
-  function afterValueChange(e, s, { skipRow, skipDock } = {}) {
-    const set = w.exercises[e].sets[s];
-    const ref = rows.get(`${e}:${s}`);
-    if (ref) {
-      if (ref.kg !== skipRow && document.activeElement !== ref.kg) ref.kg.value = formatKg(set.kg);
-      if (ref.reps !== skipRow && document.activeElement !== ref.reps) ref.reps.value = String(set.reps);
-      changeLine(ref.change, set, prevSet(e, s), set.done || isSel(e, s));
-    }
-    if (!skipDock && isSel(e, s)) updateDockValues();
+  let activeField = null;
+  const keyMinus = h('button', { class: 'btn btn-quiet', type: 'button', 'aria-label': 'Less' }, '−');
+  const keyPlus = h('button', { class: 'btn btn-quiet', type: 'button', 'aria-label': 'More' }, '+');
+  const keyNext = h('button', { class: 'btn', type: 'button' }, 'Next');
+  const keybar = h('div', { class: 'keybar', role: 'toolbar', 'aria-label': 'Number keys' }, keyMinus, keyPlus, keyNext);
+
+  // Keep the field focused (and the keyboard open) when a key is pressed.
+  for (const key of [keyMinus, keyPlus, keyNext]) key.addEventListener('pointerdown', (e) => e.preventDefault());
+
+  function updateKeybar() {
+    if (!activeField) return;
+    const step = FIELDS[activeField.field].step;
+    const unit = activeField.field === 'kg' ? 'kg' : 'rep';
+    keyMinus.textContent = `− ${formatKg(step)}`;
+    keyPlus.textContent = `+ ${formatKg(step)}`;
+    keyMinus.setAttribute('aria-label', `${formatKg(step)} ${unit} less`);
+    keyPlus.setAttribute('aria-label', `${formatKg(step)} ${unit} more`);
+  }
+
+  function nudge(direction) {
+    if (!activeField) return;
+    const { input, set, field, refresh } = activeField;
+    const f = FIELDS[field];
+    set[field] = Math.min(f.max, Math.max(0, Math.round((set[field] + direction * f.step) * 100) / 100));
+    input.value = f.format(set[field]);
+    refresh();
+    updateStats();
     saveSoon();
   }
 
-  function toggleDone(e, s) {
-    const set = w.exercises[e].sets[s];
-    set.done = !set.done;
-    if (set.done && isSel(e, s)) {
-      sel = firstOpenSet(e, s + 1) ?? firstOpenSet() ?? sel;
-    }
-    redrawExercise(e);
-    if (sel && sel.ex !== e) redrawExercise(sel.ex);
-    drawDock();
-    save();
+  function focusNext(input) {
+    const inputs = [...list.querySelectorAll('.cell-input')];
+    const next = inputs[inputs.indexOf(input) + 1];
+    if (next) next.focus();
+    else input.blur();
   }
 
-  // Select by tapping a row: redraw both rows so the outline moves.
-  function select(e, s) {
-    const before = sel;
-    sel = { ex: e, set: s };
-    redrawExercise(e);
-    if (before && before.ex !== e) redrawExercise(before.ex);
-    drawDock();
-  }
-
-  // Select because a field in the row got focus: only swap classes, so the field keeps focus.
-  function selectQuietly(e, s) {
-    if (isSel(e, s)) return;
-    const before = sel;
-    sel = { ex: e, set: s };
-    for (const p of [before, sel]) {
-      if (!p) continue;
-      const ref = rows.get(`${p.ex}:${p.set}`);
-      const set = w.exercises[p.ex]?.sets[p.set];
-      if (!ref || !set) continue;
-      ref.row.className = rowClass(set, p.ex, p.set);
-      changeLine(ref.change, set, prevSet(p.ex, p.set), set.done || isSel(p.ex, p.set));
-    }
-    drawDock();
-  }
-
-  // ---------- Dock ----------
-
-  let dockKg = null;
-  let dockReps = null;
-
-  function dockStep({ field, unit, step, max, parse, format }) {
-    const input = h('input', {
-      class: 'dock-input',
-      type: 'text',
-      inputmode: field === 'kg' ? 'decimal' : 'numeric',
-      autocomplete: 'off',
-      enterkeyhint: 'done',
-      'aria-label': `${unit === 'kg' ? 'Weight in kg' : 'Reps'} for the current set`,
-    });
-    const setValue = (next) => {
-      const set = selectedSet();
-      if (!set) return;
-      set[field] = Math.min(max, Math.max(0, Math.round(next * 100) / 100));
-      input.value = format(set[field]);
-      afterValueChange(sel.ex, sel.set, { skipDock: true });
-    };
-    input.addEventListener('focus', () => input.select());
-    input.addEventListener('input', () => {
-      const parsed = parse(input.value);
-      const set = selectedSet();
-      if (parsed === null || !set) return;
-      set[field] = Math.min(max, parsed);
-      afterValueChange(sel.ex, sel.set, { skipDock: true });
-    });
-    input.addEventListener('blur', () => {
-      const set = selectedSet();
-      if (set) input.value = format(set[field]);
-    });
-    input.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') input.blur();
-    });
-    const name = unit === 'kg' ? 'weight' : 'reps';
-    const box = h(
-      'div',
-      { class: 'dock-step' },
-      h('button', {
-        class: 'step-btn',
-        type: 'button',
-        'aria-label': `Less ${name}`,
-        html: ICONS.minus,
-        onclick: () => setValue((selectedSet()?.[field] ?? 0) - step),
-      }),
-      h('label', { class: 'dock-value' }, input, h('span', { class: 'dock-unit' }, unit)),
-      h('button', {
-        class: 'step-btn',
-        type: 'button',
-        'aria-label': `More ${name}`,
-        html: ICONS.plus,
-        onclick: () => setValue((selectedSet()?.[field] ?? 0) + step),
-      }),
-    );
-    return { box, input };
-  }
-
-  function updateDockValues() {
-    const set = selectedSet();
-    if (!set) return;
-    if (dockKg && document.activeElement !== dockKg) dockKg.value = formatKg(set.kg);
-    if (dockReps && document.activeElement !== dockReps) dockReps.value = String(set.reps);
-  }
-
-  function drawDock() {
-    const set = selectedSet();
-    if (!set) {
-      dock.hidden = true;
-      return;
-    }
-    dock.hidden = false;
-    const ex = w.exercises[sel.ex];
-    const prev = prevSet(sel.ex, sel.set);
-    const kgStep = dockStep({ field: 'kg', unit: 'kg', step: KG_STEP, max: MAX_KG, parse: parseKg, format: formatKg });
-    const repsStep = dockStep({ field: 'reps', unit: 'reps', step: 1, max: MAX_REPS, parse: parseReps, format: String });
-    dockKg = kgStep.input;
-    dockReps = repsStep.input;
-    const allDone = !firstOpenSet();
-    let label = `Log set ${sel.set + 1}`;
-    let action = () => toggleDone(sel.ex, sel.set);
-    if (set.done) {
-      label = allDone ? 'Finish workout' : 'Next set';
-      action = allDone
-        ? finish
-        : () => {
-            select(...Object.values(firstOpenSet()));
-            scrollToSelected();
-          };
-    }
-    clear(dock).append(
-      h(
-        'div',
-        { class: 'dock-head' },
-        h('span', { class: 'dock-title' }, `${ex.name}, set ${sel.set + 1}`),
-        h('span', { class: 'dock-last' }, prev ? `Last time ${formatKg(prev.kg)} kg × ${prev.reps}` : 'No last time'),
-      ),
-      h('div', { class: 'dock-steps' }, kgStep.box, repsStep.box),
-      h(
-        'button',
-        {
-          class: 'btn btn-day dock-log',
-          type: 'button',
-          onclick: () => {
-            const logging = !set.done;
-            action();
-            if (logging) scrollToSelected();
-          },
-        },
-        label,
-      ),
-    );
-    updateDockValues();
-  }
-
-  function scrollToSelected() {
-    const ref = sel && rows.get(`${sel.ex}:${sel.set}`);
-    ref?.row.scrollIntoView({ block: 'center', behavior: 'smooth' });
-  }
+  keyMinus.addEventListener('click', () => nudge(-1));
+  keyPlus.addEventListener('click', () => nudge(1));
+  keyNext.addEventListener('click', () => activeField && focusNext(activeField.input));
 
   // ---------- Exercise options ----------
 
@@ -465,10 +312,6 @@ export function render(el, { repo, navigate, setDayColor }) {
     const exId = picked.id ?? repo.ensureExercise(picked.name);
     return exId ? { exId, name: repo.exerciseName(exId) } : null;
   }
-
-  const resetSelection = () => {
-    sel = firstOpenSet() ?? lastSet();
-  };
 
   async function exerciseMenu(exIndex) {
     const ex = w.exercises[exIndex];
@@ -490,19 +333,16 @@ export function render(el, { repo, navigate, setDayColor }) {
         name: picked.name,
         sets: repo.prefillFor(picked.exId, { count: ex.sets.length, excludeId: w.id, date: w.date }),
       };
-      resetSelection();
       drawAll();
       save();
       toast('Swapped for this workout only. Your split is unchanged.');
     } else if (choice === 'removeSet') {
       ex.sets.pop();
-      resetSelection();
-      drawAll();
+      redrawExercise(exIndex);
       save();
     } else if (choice === 'up' || choice === 'down') {
       const target = exIndex + (choice === 'up' ? -1 : 1);
       [w.exercises[exIndex], w.exercises[target]] = [w.exercises[target], w.exercises[exIndex]];
-      resetSelection();
       drawAll();
       save();
     } else if (choice === 'remove') {
@@ -517,7 +357,6 @@ export function render(el, { repo, navigate, setDayColor }) {
         if (!ok) return;
       }
       w.exercises.splice(exIndex, 1);
-      resetSelection();
       drawAll();
       save();
     }
@@ -531,7 +370,6 @@ export function render(el, { repo, navigate, setDayColor }) {
       name: picked.name,
       sets: repo.prefillFor(picked.exId, { excludeId: w.id, date: w.date }),
     });
-    sel = { ex: w.exercises.length - 1, set: 0 };
     drawAll();
     save();
     list.lastElementChild?.scrollIntoView({ block: 'start', behavior: 'smooth' });
@@ -572,34 +410,33 @@ export function render(el, { repo, navigate, setDayColor }) {
     toast('Workout discarded');
   }
 
-  updateElapsed();
+  updateTime();
   drawAll();
   el.append(
     h(
       'section',
       { class: 'page workout' },
-      h(
-        'div',
-        { class: 'wk-progress' },
-        isToday ? elapsedText : null,
-        h('div', { class: 'wk-bar', role: 'presentation' }, progressFill),
-        progressText,
-      ),
+      h('div', { class: 'wk-stats' }, stat(isToday ? 'Time' : 'Date', timeValue), stat('Volume', volumeValue), stat('Sets', setsValue)),
       list,
       h(
         'div',
         { class: 'workout-more' },
-        h('button', { class: 'btn btn-big btn-quiet', type: 'button', onclick: addExercise }, 'Add exercise'),
-        h('button', { class: 'btn btn-big', type: 'button', onclick: finish }, 'Finish workout'),
         h('button', { class: 'btn btn-danger-quiet', type: 'button', onclick: discard }, 'Discard workout'),
       ),
-      dock,
+      h(
+        'div',
+        { class: 'wk-footer' },
+        h('button', { class: 'btn btn-tonal', type: 'button', onclick: addExercise }, 'Add exercise'),
+        h('button', { class: 'btn', type: 'button', onclick: finish }, 'Finish'),
+      ),
+      keybar,
     ),
   );
 
   return () => {
     document.removeEventListener('visibilitychange', onHide);
-    clearInterval(elapsedTimer);
+    document.body.classList.remove('has-footer');
+    clearInterval(timeTimer);
     if (!finished) flush();
   };
 }

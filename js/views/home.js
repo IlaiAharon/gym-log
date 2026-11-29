@@ -1,16 +1,8 @@
+// Home: this week's progress, then the split as routine cards. The next day
+// in the rotation is marked and carries the primary Start button.
 import { h, clear } from '../ui.js';
-import {
-  dateKey,
-  formatLongDate,
-  formatDayMonth,
-  suggestNextDay,
-  countSets,
-  weekSummary,
-  formatKg,
-  dayColor,
-} from '../logic.js';
+import { dateKey, formatLongDate, formatDayMonth, suggestNextDay, countSets, weekSummary } from '../logic.js';
 
-const HERO_MAX_EXERCISES = 5;
 const LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
 export function title() {
@@ -26,128 +18,100 @@ export function render(el, { repo, navigate }) {
     clear(el).append(content());
   };
 
-  function weekStrip() {
+  function weekCard() {
     const { days, count } = weekSummary(repo.getWorkouts());
     const goal = repo.getSettings().weeklyGoal;
     return h(
       'div',
-      { class: 'week' },
+      { class: 'card week-card' },
       h(
         'div',
-        { 'aria-hidden': 'true' },
-        h(
-          'div',
-          { class: 'week-grid' },
-          days.map((d) =>
-            h('span', {
-              class: ['week-day', d.gym && 'is-gym', d.isToday && 'is-today', d.isFuture && 'is-future'].filter(Boolean).join(' '),
-            }),
+        { class: 'week-dots', 'aria-hidden': 'true' },
+        days.map((d, i) =>
+          h(
+            'span',
+            { class: ['week-dot', d.gym && 'is-gym', d.isToday && 'is-today', d.isFuture && 'is-future'].filter(Boolean).join(' ') },
+            LETTERS[i],
           ),
         ),
-        h('div', { class: 'week-grid' }, LETTERS.map((l) => h('span', { class: 'week-letter' }, l))),
       ),
-      h(
-        'p',
-        { class: 'week-text' },
-        h('strong', {}, `${count} of ${goal} this week`),
-        count >= goal ? 'Goal reached' : `${goal - count} to go`,
-      ),
+      h('p', { class: 'week-summary' }, h('strong', {}, `${count}/${goal}`), 'this week'),
     );
   }
 
-  const heroStyle = (color) => `--hero-bg:${color.bg};--hero-fg:${color.fg}`;
-
-  function targetText(t) {
-    return t.kg > 0 ? `${t.sets} × ${t.reps} at ${formatKg(t.kg)}` : `${t.sets} × ${t.reps}`;
+  function routineCard(day, isNext, workouts) {
+    const names = day.exercises.map((t) => repo.exerciseName(t.exId));
+    const last = workouts.find((w) => w.status === 'done' && w.dayId === day.id);
+    return h(
+      'article',
+      { class: isNext ? 'card routine is-next' : 'card routine' },
+      h(
+        'div',
+        { class: 'routine-head' },
+        h('span', { class: 'swatch', style: `--swatch:${repo.colorOf(day.id).bg}`, 'aria-hidden': 'true' }),
+        h('h3', { class: 'routine-name' }, day.name),
+        isNext ? h('span', { class: 'badge' }, 'Next') : null,
+      ),
+      h('p', { class: 'routine-ex' }, names.length ? names.join(', ') : 'No exercises yet'),
+      h('p', { class: 'routine-meta' }, last ? `Last done ${formatDayMonth(last.date)}` : 'Not done yet'),
+      h(
+        'button',
+        { class: isNext ? 'btn' : 'btn btn-tonal', type: 'button', onclick: () => start(day.id) },
+        `Start ${day.name}`,
+      ),
+    );
   }
 
   function content() {
     const active = repo.getActiveWorkout();
     const days = repo.getDays();
-
-    if (active) {
-      const { done, total } = countSets(active);
-      const color = active.dayId && repo.getDay(active.dayId) ? repo.colorOf(active.dayId) : dayColor(active.dayColor);
-      return h(
-        'section',
-        { class: 'page home' },
-        weekStrip(),
-        h(
-          'div',
-          { class: 'hero', style: heroStyle(color) },
-          h('h2', { class: 'hero-name' }, active.dayName),
-          h('p', { class: 'hero-status' }, `In progress. ${done} of ${total} sets done.`),
-          h('div', { class: 'hero-empty' }),
-          h('a', { class: 'btn hero-btn', href: '#/workout' }, 'Resume workout'),
-        ),
-      );
-    }
+    const workouts = repo.getWorkouts();
 
     if (!days.length) {
       return h(
         'section',
-        { class: 'page home' },
+        { class: 'page' },
+        weekCard(),
+        h('h2', { class: 'section-title' }, 'Your split'),
         h(
           'div',
-          { class: 'empty', style: 'margin-top:auto' },
-          h('h2', { class: 'empty-title' }, 'Set up your split'),
+          { class: 'empty' },
+          h('h3', { class: 'empty-title' }, 'Create your split'),
           h(
             'p',
             { class: 'empty-body' },
             'Add the days you rotate through, like Push, Pull and Legs, with the exercises for each. Then start each workout from here.',
           ),
         ),
-        h('div', { class: 'page-actions' }, h('a', { class: 'btn btn-big', href: '#/split' }, 'Set up split')),
+        h('div', { class: 'page-actions' }, h('a', { class: 'btn btn-big', href: '#/split' }, 'Create split')),
       );
     }
 
-    const workouts = repo.getWorkouts();
     const next = suggestNextDay(days, workouts);
-    const color = repo.colorOf(next.id);
-    const lastOfDay = workouts.find((w) => w.status === 'done' && w.dayId === next.id);
-    const others = days.filter((d) => d.id !== next.id);
-    const shown = next.exercises.slice(0, HERO_MAX_EXERCISES);
-    const hidden = next.exercises.length - shown.length;
+    let progress = null;
+    if (active) {
+      const { done, total } = countSets(active);
+      const minutes = Math.max(0, Math.round((Date.now() - active.startedAt) / 60000));
+      progress = h(
+        'div',
+        { class: 'card progress-card' },
+        h('h3', { class: 'routine-name' }, `${active.dayName} in progress`),
+        h('p', { class: 'routine-meta' }, `${active.date === dateKey() ? `${minutes} min, ` : ''}${done} of ${total} sets done`),
+        h('a', { class: 'btn', href: '#/workout' }, 'Resume workout'),
+      );
+    }
 
     return h(
       'section',
-      { class: 'page home' },
-      weekStrip(),
+      { class: 'page' },
+      progress,
+      weekCard(),
+      h('h2', { class: 'section-title' }, 'Your split', h('a', { href: '#/split' }, 'Edit')),
       h(
         'div',
-        { class: 'hero', style: heroStyle(color) },
-        h('h2', { class: 'hero-name' }, next.name),
-        next.exercises.length
-          ? h(
-              'ul',
-              { class: 'hero-list' },
-              shown.map((t) => h('li', {}, h('span', {}, repo.exerciseName(t.exId)), h('span', {}, targetText(t)))),
-              hidden > 0 ? h('li', { class: 'hero-more' }, `and ${hidden} more`) : null,
-            )
-          : h('p', { class: 'hero-empty' }, 'No exercises in this day yet. You can add them during the workout.'),
-        h('button', { class: 'btn hero-btn', type: 'button', onclick: () => start(next.id) }, `Start ${next.name}`),
+        { class: 'routines' },
+        days.map((d) => routineCard(d, !active && d.id === next.id, workouts)),
       ),
-      h(
-        'p',
-        { class: 'home-note' },
-        lastOfDay
-          ? `Last ${next.name} on ${formatDayMonth(lastOfDay.date)}: ${countSets(lastOfDay).done} sets done.`
-          : `First time doing ${next.name}.`,
-      ),
-      others.length
-        ? h(
-            'div',
-            { class: 'chip-row', role: 'group', 'aria-label': 'Start another day' },
-            others.map((d) =>
-              h(
-                'button',
-                { class: 'chip', type: 'button', onclick: () => start(d.id), 'aria-label': `Start ${d.name}` },
-                h('span', { class: 'swatch', style: `--swatch:${repo.colorOf(d.id).bg}` }),
-                d.name,
-              ),
-            ),
-          )
-        : null,
     );
   }
 
