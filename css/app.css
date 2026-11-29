@@ -29,6 +29,15 @@
   color-scheme: dark;
 }
 
+/* The app is always dark. This rule tells browsers with a "force dark" mode
+   (such as Samsung Internet) that the site has its own dark theme, so they
+   don't darken it again and invert the light buttons. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+  }
+}
+
 *,
 *::before,
 *::after {
