@@ -18,12 +18,21 @@ export function parseDateKey(key) {
   return new Date(y, m - 1, d);
 }
 
+// The app's text is English, so dates are too, whatever the phone's language.
+const DATE_LOCALE = 'en-GB';
+
 export function formatLongDate(key) {
-  return parseDateKey(key).toLocaleDateString(undefined, {
+  return parseDateKey(key).toLocaleDateString(DATE_LOCALE, {
     weekday: 'long',
     day: 'numeric',
     month: 'long',
   });
+}
+
+export function addDays(key, days) {
+  const d = parseDateKey(key);
+  d.setDate(d.getDate() + days);
+  return dateKey(d);
 }
 
 export function clampInt(value, min, max) {
@@ -33,7 +42,46 @@ export function clampInt(value, min, max) {
 }
 
 export function formatShortDate(key) {
-  return parseDateKey(key).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+  return parseDateKey(key).toLocaleDateString(DATE_LOCALE, { weekday: 'short', day: 'numeric', month: 'short' });
+}
+
+export function formatDayMonth(key) {
+  return parseDateKey(key).toLocaleDateString(DATE_LOCALE, { day: 'numeric', month: 'short' });
+}
+
+// ---------- Day colours (weight-plate colours, no red or green: those mean worse and better) ----------
+
+export const DAY_COLORS = [
+  { id: 'yellow', name: 'Yellow', bg: '#ffcc33', fg: '#1d1700' },
+  { id: 'blue', name: 'Blue', bg: '#5b93ff', fg: '#06122b' },
+  { id: 'silver', name: 'Silver', bg: '#d5dbe2', fg: '#15181c' },
+  { id: 'violet', name: 'Violet', bg: '#b69cff', fg: '#170d33' },
+  { id: 'orange', name: 'Orange', bg: '#ff9a4d', fg: '#241000' },
+  { id: 'teal', name: 'Teal', bg: '#3fd0c0', fg: '#03201c' },
+];
+
+export function dayColor(id, fallbackIndex = 0) {
+  return DAY_COLORS.find((c) => c.id === id) ?? DAY_COLORS[Math.abs(fallbackIndex) % DAY_COLORS.length];
+}
+
+// First colour no day uses yet; once all are used, cycle.
+export function nextDayColor(days) {
+  const used = new Set(days.map((d) => d.color));
+  return (DAY_COLORS.find((c) => !used.has(c.id)) ?? DAY_COLORS[days.length % DAY_COLORS.length]).id;
+}
+
+// ---------- This week (weeks start on Sunday) ----------
+
+export function weekSummary(workouts, todayKey = dateKey()) {
+  const today = parseDateKey(todayKey);
+  const sunday = addDays(todayKey, -today.getDay());
+  const done = workouts.filter((w) => w.status === 'done');
+  const days = Array.from({ length: 7 }, (_, i) => {
+    const key = addDays(sunday, i);
+    return { key, gym: done.some((w) => w.date === key), isToday: key === todayKey, isFuture: key > todayKey };
+  });
+  const saturday = days[6].key;
+  return { days, count: done.filter((w) => w.date >= sunday && w.date <= saturday).length };
 }
 
 // Short random id for workouts, days and exercises.
@@ -125,6 +173,19 @@ export function compareSet(current, previous) {
   if (current.kg !== previous.kg) return current.kg > previous.kg ? 'better' : 'worse';
   if (current.reps !== previous.reps) return current.reps > previous.reps ? 'better' : 'worse';
   return 'same';
+}
+
+// How a set differs from last time, in words: '+2.5 kg', '−1 rep', 'Same'.
+export function describeChange(current, previous) {
+  const result = compareSet(current, previous);
+  if (!result) return null;
+  const kg = Math.round((current.kg - previous.kg) * 100) / 100;
+  const reps = current.reps - previous.reps;
+  let text = 'Same';
+  if (kg !== 0) text = `${kg > 0 ? '+' : '−'}${formatKg(Math.abs(kg))} kg`;
+  else if (reps !== 0) text = `${reps > 0 ? '+' : '−'}${Math.abs(reps)} ${Math.abs(reps) === 1 ? 'rep' : 'reps'}`;
+  const spoken = { better: 'Better than last time', same: 'Same as last time', worse: 'Less than last time' }[result];
+  return { result, text, spoken: `${spoken}: ${text === 'Same' ? 'same weight and reps' : text}` };
 }
 
 export function countSets(workout) {

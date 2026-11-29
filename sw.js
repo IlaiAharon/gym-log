@@ -1,7 +1,7 @@
 // Service worker: makes the app open offline and delivers updates.
 // To ship an update, change VERSION. Phones download the new files in the
 // background and show an "Update now" bar.
-const VERSION = 'v3';
+const VERSION = 'v4';
 const CACHE = `gym-log-${VERSION}`;
 const SDK = 'https://www.gstatic.com/firebasejs/13.4.0/'; // keep in sync with js/firebase.js
 
@@ -21,6 +21,10 @@ const FILES = [
   './js/views/split.js',
   './js/views/workout.js',
   './js/views/settings.js',
+  './fonts/barlow-400.woff2',
+  './fonts/barlow-600.woff2',
+  './fonts/barlow-condensed-700.woff2',
+  './fonts/barlow-condensed-800.woff2',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/icon-maskable-512.png',

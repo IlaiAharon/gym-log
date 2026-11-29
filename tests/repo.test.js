@@ -17,6 +17,11 @@ import {
   countSets,
   moveItem,
   allWorkouts,
+  describeChange,
+  weekSummary,
+  formatLongDate,
+  DAY_COLORS,
+  nextDayColor,
 } from '../js/logic.js';
 
 const results = [];
@@ -191,6 +196,39 @@ await test('countSets and moveItem', () => {
   assertEqual(moveItem(['a', 'b', 'c'], 0, -1), ['a', 'b', 'c']);
 });
 
+await test('describeChange words the difference from last time', () => {
+  assertEqual(describeChange({ reps: 6, kg: 62.5 }, { reps: 6, kg: 60 }).text, '+2.5 kg');
+  assertEqual(describeChange({ reps: 5, kg: 60 }, { reps: 6, kg: 60 }), {
+    result: 'worse',
+    text: '−1 rep',
+    spoken: 'Less than last time: −1 rep',
+  });
+  assertEqual(describeChange({ reps: 8, kg: 60 }, { reps: 6, kg: 60 }).text, '+2 reps');
+  assertEqual(describeChange({ reps: 6, kg: 60 }, { reps: 6, kg: 60 }).result, 'same');
+  assertEqual(describeChange({ reps: 6, kg: 60 }, undefined), null);
+});
+
+await test('weekSummary starts on Sunday and counts finished workouts', () => {
+  const list = [W('a', '2026-11-30', 'p', []), W('b', '2026-12-02', 'p', []), W('c', '2026-12-04', 'p', [], 'active'), W('d', '2026-11-29', 'p', [])];
+  const week = weekSummary(list, '2026-12-04'); // a Friday
+  assertEqual(week.days.map((d) => d.key)[0], '2026-11-29', 'Sunday first');
+  assertEqual(week.days.map((d) => (d.gym ? 1 : 0)), [1, 1, 0, 1, 0, 0, 0]);
+  assertEqual(week.count, 3);
+  assertEqual(week.days[5].isToday, true);
+  assertEqual(week.days[6].isFuture, true);
+});
+
+await test('dates are written in English whatever the phone language', () => {
+  assertEqual(formatLongDate('2026-12-04'), 'Friday 4 December');
+});
+
+await test('nextDayColor picks unused colours, then cycles', () => {
+  assertEqual(nextDayColor([]), 'yellow');
+  assertEqual(nextDayColor([{ color: 'yellow' }, { color: 'silver' }]), 'blue');
+  const all = DAY_COLORS.map((c) => ({ color: c.id }));
+  assertEqual(nextDayColor(all), DAY_COLORS[0].id);
+});
+
 // ---------- Split editor ----------
 
 await test('days: add, rename, reorder, delete', () => {
@@ -225,6 +263,18 @@ await test('exercises: add reuses catalog names, targets, reorder, remove', () =
   repo.removeExerciseFromDay(push, 0);
   assertEqual(repo.getDay(push).exercises.length, 1);
   assertEqual(repo.exerciseName(bench), 'Bench press', 'catalog keeps removed exercises');
+});
+
+await test('days get plate colours that workouts copy', () => {
+  const repo = createRepo(createMemoryStore());
+  const push = repo.addDay('Push');
+  const pull = repo.addDay('Pull');
+  assertEqual([repo.colorOf(push).id, repo.colorOf(pull).id], ['yellow', 'blue']);
+  repo.setDayColor(push, 'teal');
+  assertEqual(repo.colorOf(push).id, 'teal');
+  const w = repo.startWorkout(push, '2026-11-20');
+  assertEqual(w.dayColor, 'teal');
+  assertEqual(repo.colorOf('missing').id, 'yellow', 'falls back safely');
 });
 
 await test('renameExercise rejects duplicates', () => {

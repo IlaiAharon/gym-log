@@ -13,6 +13,8 @@ import {
   lastPerformance,
   prefillSets,
   moveItem,
+  dayColor,
+  nextDayColor,
   MAX_REPS,
   MAX_KG,
 } from './logic.js';
@@ -183,9 +185,21 @@ export function createRepo(store) {
     addDay(name) {
       const clean = cleanName(name);
       if (!clean) return null;
-      const day = { id: newId(), name: clean, exercises: [] };
-      saveProfile({ days: [...daysCopy(), day] });
+      const days = daysCopy();
+      const day = { id: newId(), name: clean, color: nextDayColor(days), exercises: [] };
+      saveProfile({ days: [...days, day] });
       return day.id;
+    },
+
+    // The day's plate colour ({ id, name, bg, fg }); days made before colours existed get one by position.
+    colorOf(dayId) {
+      const days = getDays();
+      const index = days.findIndex((d) => d.id === dayId);
+      return dayColor(days[index]?.color, Math.max(0, index));
+    },
+
+    setDayColor(dayId, colorId) {
+      saveProfile({ days: daysCopy().map((d) => (d.id === dayId ? { ...d, color: colorId } : d)) });
     },
 
     renameDay(dayId, name) {
@@ -282,6 +296,7 @@ export function createRepo(store) {
         date,
         dayId: day.id,
         dayName: day.name,
+        dayColor: this.colorOf(day.id).id,
         status: 'active',
         startedAt: Date.now(),
         exercises: day.exercises.map((t) => ({

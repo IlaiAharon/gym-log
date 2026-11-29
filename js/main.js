@@ -1,5 +1,6 @@
 import { firebaseConfig } from '../firebase-config.js';
 import { h, clear, toast, confirmDialog, ICONS } from './ui.js';
+import { dayColor } from './logic.js';
 import * as home from './views/home.js';
 import * as split from './views/split.js';
 import * as workout from './views/workout.js';
@@ -19,6 +20,17 @@ const navEl = document.getElementById('nav');
 const syncEl = document.getElementById('sync');
 const bannerEl = document.getElementById('banner');
 const resumeEl = document.getElementById('resume');
+const appEl = document.querySelector('.app');
+
+// Hide the bottom nav while a field has the keyboard open, so the field has room.
+document.addEventListener('focusin', (e) => {
+  if (e.target.matches?.('.view input')) document.body.classList.add('is-typing');
+});
+document.addEventListener('focusout', () => {
+  setTimeout(() => {
+    if (!document.activeElement?.matches?.('.view input')) document.body.classList.remove('is-typing');
+  });
+});
 
 let fb = null; // firebase.js, loaded only when the config is filled in
 let repo = null;
@@ -83,7 +95,10 @@ function showChrome(visible) {
   navEl.hidden = !visible;
   syncEl.hidden = !visible;
   titleEl.hidden = !visible;
-  if (!visible) resumeEl.hidden = true;
+  if (!visible) {
+    resumeEl.hidden = true;
+    setDayColor(null);
+  }
 }
 
 function showMessage(heading, body) {
@@ -187,7 +202,8 @@ function renderRoute() {
   const view = VIEWS.find((v) => v.id === id);
   cleanupView?.();
   cleanupView = null;
-  const ctx = { repo, user, params, navigate, signOut, checkForUpdate };
+  const ctx = { repo, user, params, navigate, signOut, checkForUpdate, setDayColor };
+  setDayColor(null);
   const { title } = view.module;
   titleEl.textContent = typeof title === 'function' ? title(ctx) : title;
   const navId = view.navAs ?? id;
@@ -204,12 +220,31 @@ function renderRoute() {
   updateResumeBar();
 }
 
+// Colours the screen for one day of the split (top band, checks, buttons), or clears it with null.
+function setDayColor(color) {
+  appEl.classList.toggle('has-day', Boolean(color));
+  if (color) {
+    appEl.style.setProperty('--day', color.bg);
+    appEl.style.setProperty('--on-day', color.fg);
+  } else {
+    appEl.style.removeProperty('--day');
+    appEl.style.removeProperty('--on-day');
+  }
+}
+
+function workoutColor(workout) {
+  return workout.dayId && repo.getDay(workout.dayId) ? repo.colorOf(workout.dayId) : dayColor(workout.dayColor);
+}
+
 // "Workout in progress" bar on screens other than the workout and Home (which has its own button).
 function updateResumeBar() {
   const active = repo?.getActiveWorkout();
   const show = Boolean(active) && !navEl.hidden && !['workout', 'home'].includes(currentRoute().id);
   resumeEl.hidden = !show;
   if (!show) return;
+  const color = workoutColor(active);
+  resumeEl.style.setProperty('--day', color.bg);
+  resumeEl.style.setProperty('--on-day', color.fg);
   if (resumeEl.dataset.workout === `${active.id}:${active.dayName}`) return;
   resumeEl.dataset.workout = `${active.id}:${active.dayName}`;
   clear(resumeEl).append(

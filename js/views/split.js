@@ -1,17 +1,19 @@
 // Split editor: #/split lists the days, #/split/{dayId} edits one day.
 import { h, clear, ICONS, toast, confirmDialog, promptDialog, pickExercise } from '../ui.js';
-import { parseReps, parseKg, formatKg } from '../logic.js';
+import { parseReps, parseKg, formatKg, DAY_COLORS } from '../logic.js';
 
 export function title({ repo, params }) {
   return (params[0] && repo.getDay(params[0])?.name) || 'Split';
 }
 
 export function render(el, ctx) {
-  const { repo, params } = ctx;
+  const { repo, params, setDayColor } = ctx;
   const draw = () => {
     // Don't redraw under the user's fingers while they type a target.
     if (el.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;
     const dayId = params[0];
+    // Inside a day, the screen takes on that day's colour.
+    setDayColor(dayId && repo.getDay(dayId) ? repo.colorOf(dayId) : null);
     clear(el).append(dayId ? dayEditor(ctx, dayId) : dayList(ctx));
   };
   return repo.subscribe(draw);
@@ -66,11 +68,16 @@ function dayList({ repo, navigate }) {
           h(
             'a',
             { class: 'day-open', href: `#/split/${day.id}` },
-            h('span', { class: 'day-name' }, day.name),
+            h('span', { class: 'swatch', style: `--swatch:${repo.colorOf(day.id).bg}` }),
             h(
               'span',
-              { class: 'day-meta' },
-              day.exercises.length === 1 ? '1 exercise' : `${day.exercises.length} exercises`,
+              { class: 'day-text' },
+              h('span', { class: 'day-name' }, day.name),
+              h(
+                'span',
+                { class: 'day-meta' },
+                day.exercises.length === 1 ? '1 exercise' : `${day.exercises.length} exercises`,
+              ),
             ),
           ),
           h('button', {
@@ -135,6 +142,23 @@ function dayEditor({ repo, navigate }, dayId) {
     if (picked) repo.addExerciseToDay(day.id, picked.name);
   }
 
+  const current = repo.colorOf(day.id).id;
+  const colorRow = h(
+    'div',
+    { class: 'color-row', role: 'group', 'aria-label': `Colour for ${day.name}` },
+    DAY_COLORS.map((c) =>
+      h('button', {
+        class: 'color-choice',
+        type: 'button',
+        style: `--swatch:${c.bg};--on-swatch:${c.fg}`,
+        'aria-label': c.name,
+        'aria-pressed': String(c.id === current),
+        html: ICONS.check,
+        onclick: () => repo.setDayColor(day.id, c.id),
+      }),
+    ),
+  );
+
   return h(
     'section',
     { class: 'page' },
@@ -144,6 +168,7 @@ function dayEditor({ repo, navigate }, dayId) {
       h('a', { class: 'back-link', href: '#/split' }, h('span', { html: ICONS.back }), 'All days'),
       h('button', { class: 'btn btn-small btn-quiet', type: 'button', onclick: rename }, 'Rename'),
     ),
+    colorRow,
     day.exercises.length
       ? h(
           'ol',
