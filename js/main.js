@@ -22,6 +22,53 @@ const bannerEl = document.getElementById('banner');
 const resumeEl = document.getElementById('resume');
 const appEl = document.querySelector('.app');
 
+// ---------- Clearing Android's status bar and button bar ----------
+// Some Chrome builds draw installed apps under both system bars on Android 15
+// while reporting the safe-area insets as 0. When the window is as tall as the
+// whole screen and the insets are missing, reserve typical bar heights instead.
+const STATUS_BAR_FALLBACK = 30; // px, Android status bar (24-32dp)
+const BUTTON_BAR_FALLBACK = 48; // px, Android 3-button navigation bar (48dp)
+const display = { insetTop: 0, insetBottom: 0, maxInsetBottom: 0, underBars: false, top: 0, bottom: 0 };
+
+function fitSystemBars() {
+  if (document.body.classList.contains('is-typing')) return; // the keyboard changes the window height
+  const probe = h('div', {
+    style:
+      'position:fixed;left:0;top:0;visibility:hidden;pointer-events:none;' +
+      'padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);' +
+      'padding-left:env(safe-area-max-inset-bottom,0px)',
+  });
+  document.body.append(probe);
+  const cs = getComputedStyle(probe);
+  display.insetTop = parseFloat(cs.paddingTop) || 0;
+  display.insetBottom = parseFloat(cs.paddingBottom) || 0;
+  display.maxInsetBottom = parseFloat(cs.paddingLeft) || 0;
+  probe.remove();
+  const installed = matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches;
+  display.underBars = installed && window.innerHeight >= screen.height - 2;
+  display.top = display.underBars ? display.insetTop || STATUS_BAR_FALLBACK : 0;
+  display.bottom = display.underBars ? Math.max(display.insetBottom, display.maxInsetBottom) || BUTTON_BAR_FALLBACK : 0;
+  document.documentElement.style.setProperty('--sys-top', `${display.top}px`);
+  document.documentElement.style.setProperty('--sys-bottom', `${display.bottom}px`);
+}
+
+// One line for Settings, so a screenshot shows what the phone reports.
+function screenReport() {
+  const dark = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  return (
+    `Window ${window.innerWidth}×${window.innerHeight}, screen ${screen.width}×${screen.height}. ` +
+    `Safe areas ${display.insetTop}/${display.insetBottom} (max ${display.maxInsetBottom}). ` +
+    `Bar space ${display.top}/${display.bottom}. Colour preference ${dark}.`
+  );
+}
+
+fitSystemBars();
+let fitTimer;
+window.addEventListener('resize', () => {
+  clearTimeout(fitTimer);
+  fitTimer = setTimeout(fitSystemBars, 150);
+});
+
 // Hide the bottom nav while a field has the keyboard open, so the field has room.
 document.addEventListener('focusin', (e) => {
   if (e.target.matches?.('.view input')) document.body.classList.add('is-typing');
@@ -202,7 +249,7 @@ function renderRoute() {
   const view = VIEWS.find((v) => v.id === id);
   cleanupView?.();
   cleanupView = null;
-  const ctx = { repo, user, params, navigate, signOut, checkForUpdate, setDayColor };
+  const ctx = { repo, user, params, navigate, signOut, checkForUpdate, setDayColor, screenReport };
   setDayColor(null);
   const { title } = view.module;
   titleEl.textContent = typeof title === 'function' ? title(ctx) : title;

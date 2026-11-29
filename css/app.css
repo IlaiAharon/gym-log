@@ -52,6 +52,14 @@
   --gutter: 20px;
   --nav-h: 64px;
 
+  /* Space kept clear of Android's status bar and button bar. The safe-area
+     values are 0 in some installed-app builds even though the app draws under
+     the bars, so main.js measures and sets --sys-top / --sys-bottom as a fallback. */
+  --sys-top: 0px;
+  --sys-bottom: 0px;
+  --top-clear: max(env(safe-area-inset-top, 0px), var(--sys-top));
+  --bottom-clear: max(env(safe-area-inset-bottom, 0px), var(--sys-bottom));
+
   color-scheme: dark only;
 }
 
@@ -135,7 +143,7 @@ svg {
   align-items: center;
   gap: 12px;
   min-height: 60px;
-  padding: env(safe-area-inset-top) calc(var(--gutter) + env(safe-area-inset-right)) 0
+  padding: var(--top-clear) calc(var(--gutter) + env(safe-area-inset-right)) 0
     calc(var(--gutter) + env(safe-area-inset-left));
 }
 
@@ -203,7 +211,7 @@ svg {
   grid-auto-flow: column;
   grid-auto-columns: 1fr;
   min-height: var(--nav-h);
-  padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  padding: 0 env(safe-area-inset-right) var(--bottom-clear) env(safe-area-inset-left);
   border-top: 1px solid var(--line);
   background: var(--bg);
 }
@@ -273,7 +281,7 @@ body.is-typing .nav {
 .toast {
   position: fixed;
   left: 50%;
-  top: calc(env(safe-area-inset-top) + 68px);
+  top: calc(var(--top-clear) + 68px);
   z-index: 10;
   width: max-content;
   max-width: calc(100% - 32px);
@@ -551,7 +559,7 @@ body.is-typing .nav {
   flex-direction: column;
   justify-content: flex-end;
   min-height: 100%;
-  padding: 48px 0 24px;
+  padding: 48px 0 calc(24px + var(--bottom-clear));
 }
 
 .welcome-mark {
@@ -595,7 +603,7 @@ body.is-typing .nav {
   width: 100%;
   max-width: 430px;
   margin: auto auto 0;
-  padding: 26px var(--gutter) calc(18px + env(safe-area-inset-bottom));
+  padding: 26px var(--gutter) calc(18px + var(--bottom-clear));
   border: 0;
   border-radius: 26px 26px 0 0;
   background: var(--s1);

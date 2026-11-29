@@ -2,7 +2,7 @@ import { h, stepper, toast } from '../ui.js';
 
 export const title = 'Settings';
 
-export function render(el, { repo, user, signOut, checkForUpdate }) {
+export function render(el, { repo, user, signOut, checkForUpdate, screenReport }) {
   const syncText = h('p', { class: 'row-detail' });
   const goal = stepper({
     value: repo.getSettings().weeklyGoal,
@@ -64,6 +64,13 @@ export function render(el, { repo, user, signOut, checkForUpdate }) {
         h('h2', { class: 'group-title' }, 'App updates'),
         h('p', { class: 'row-detail' }, 'New versions download in the background. You’ll see a bar when one is ready.'),
         h('button', { class: 'btn btn-quiet', type: 'button', onclick: checkForUpdate }, 'Check for updates'),
+      ),
+      h(
+        'div',
+        { class: 'group' },
+        h('h2', { class: 'group-title' }, 'Screen check'),
+        h('p', { class: 'row-detail' }, 'What this phone reports about its screen. Useful if something sits under the phone’s bars.'),
+        h('p', { class: 'row-detail screen-report' }, screenReport()),
       ),
       h('button', { class: 'btn btn-danger-quiet', type: 'button', onclick: signOut }, 'Sign out'),
     ),
