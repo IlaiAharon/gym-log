@@ -4,12 +4,15 @@ import * as home from './views/home.js';
 import * as split from './views/split.js';
 import * as workout from './views/workout.js';
 import * as settings from './views/settings.js';
+import * as profile from './views/profile.js';
 
 // Screens with a nav entry, then screens reached from inside the app.
 const VIEWS = [
   { id: 'home', label: 'Home', icon: ICONS.home, module: home, nav: true },
   { id: 'split', label: 'Split', icon: ICONS.split, module: split, nav: true },
-  { id: 'settings', label: 'Settings', icon: ICONS.settings, module: settings, nav: true },
+  { id: 'profile', label: 'Profile', icon: ICONS.profile, module: profile, nav: true },
+  { id: 'settings', module: settings, navAs: 'profile' },
+  { id: 'add', module: profile.addView, navAs: 'profile' },
   { id: 'workout', module: workout, navAs: 'home' },
 ];
 
@@ -80,6 +83,7 @@ document.addEventListener('focusout', () => {
 
 let fb = null; // firebase.js, loaded only when the config is filled in
 let repo = null;
+let social = null;
 let user = null;
 let cleanupView = null;
 let swRegistration = null;
@@ -92,11 +96,14 @@ async function start() {
     showSetupNeeded();
     return;
   }
-  let createFirestoreStore, createRepo;
+  let createFirestoreStore, createRepo, createSocialStore, createSocial, buildPublicProfile;
   try {
     fb = await import('./firebase.js');
     ({ createFirestoreStore } = await import('./store.js'));
     ({ createRepo } = await import('./repo.js'));
+    ({ createSocialStore } = await import('./social-store.js'));
+    ({ createSocial } = await import('./social.js'));
+    ({ buildPublicProfile } = await import('./stats.js'));
   } catch (err) {
     console.error(err);
     showMessage(
@@ -109,6 +116,9 @@ async function start() {
   fb.onUserChanged((nextUser) => {
     repo?.stop();
     repo = null;
+    social?.stop();
+    social = null;
+    clearTimeout(publishTimer);
     user = nextUser;
     if (!user) {
       showSignIn();
@@ -116,6 +126,8 @@ async function start() {
     }
     const current = createRepo(createFirestoreStore(user.uid));
     repo = current;
+    const friends = createSocial(createSocialStore(), user);
+    social = friends;
     let shown = false;
     showMessage('Loading your data…', '');
     current.subscribe(() => {
@@ -124,11 +136,35 @@ async function start() {
       // Wait for the first read (from the offline cache when there's no signal).
       if (!shown && (current.isLoaded() || current.state.error)) {
         shown = true;
+        current.tagUntaggedExercises();
         showApp();
       }
+      schedulePublish();
+    });
+    friends.subscribe(() => {
+      updateFriendDot();
+      schedulePublish();
     });
     requestPersistentStorage();
   });
+
+  // Friends see a summary of your training. Rewritten shortly after anything changes.
+  let publishTimer;
+  function schedulePublish() {
+    clearTimeout(publishTimer);
+    publishTimer = setTimeout(() => {
+      if (!repo?.isLoaded() || !social?.state.loadedMe || !social.username()) return;
+      social.publish(
+        buildPublicProfile({
+          uid: user.uid,
+          username: social.username(),
+          displayName: user.displayName,
+          photoURL: user.photoURL,
+          stats: repo.getStats(),
+        }),
+      );
+    }, 1500);
+  }
 
   window.addEventListener('online', updateSyncBadge);
   window.addEventListener('offline', updateSyncBadge);
@@ -228,7 +264,17 @@ function showApp() {
       ),
     ),
   );
+  updateFriendDot();
   renderRoute();
+}
+
+// A dot on Profile while friend requests are waiting.
+function updateFriendDot() {
+  const link = navEl.querySelector('[data-view="profile"]');
+  if (!link) return;
+  const count = social?.state.incoming.length ?? 0;
+  link.classList.toggle('has-dot', count > 0);
+  link.setAttribute('aria-label', count ? `Profile, ${count} friend ${count === 1 ? 'request' : 'requests'}` : 'Profile');
 }
 
 // '#/split/abc' -> { id: 'split', params: ['abc'] }
@@ -248,12 +294,16 @@ function renderRoute() {
   const view = VIEWS.find((v) => v.id === id);
   cleanupView?.();
   cleanupView = null;
-  const ctx = { repo, user, params, navigate, signOut, checkForUpdate, screenReport };
-  // Each screen has a title and an optional small line above it.
+  const ctx = { repo, social, user, params, navigate, signOut, checkForUpdate, screenReport };
+  // Each screen has a title and an optional small line above it. Views whose
+  // title depends on data that arrives later call ctx.refreshTitle().
   const text = (value) => (typeof value === 'function' ? value(ctx) : value) ?? '';
-  titleEl.textContent = text(view.module.title);
-  kickerEl.textContent = text(view.module.kicker);
-  kickerEl.hidden = !kickerEl.textContent;
+  ctx.refreshTitle = () => {
+    titleEl.textContent = text(view.module.title);
+    kickerEl.textContent = text(view.module.kicker);
+    kickerEl.hidden = !kickerEl.textContent;
+  };
+  ctx.refreshTitle();
   const navId = view.navAs ?? id;
   for (const link of navEl.querySelectorAll('.nav-item')) {
     const active = link.dataset.view === navId;

@@ -21,6 +21,11 @@ import {
   writeBatch,
   deleteField,
   waitForPendingWrites,
+  getDoc,
+  deleteDoc,
+  query,
+  where,
+  runTransaction,
 } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
 import { firebaseConfig } from '../firebase-config.js';
 
@@ -51,4 +56,17 @@ export function signOutUser() {
   return signOut(auth);
 }
 
-export { doc, collection, onSnapshot, setDoc, writeBatch, deleteField, waitForPendingWrites };
+export {
+  doc,
+  collection,
+  onSnapshot,
+  setDoc,
+  writeBatch,
+  deleteField,
+  waitForPendingWrites,
+  getDoc,
+  deleteDoc,
+  query,
+  where,
+  runTransaction,
+};

@@ -1,4 +1,4 @@
-import { h, stepper, toast } from '../ui.js';
+import { h, stepper, toast, ICONS } from '../ui.js';
 
 export const title = 'Settings';
 export const kicker = 'Account and app';
@@ -43,6 +43,7 @@ export function render(el, { repo, user, signOut, checkForUpdate, screenReport }
     h(
       'section',
       { class: 'page' },
+      h('div', { class: 'page-bar' }, h('a', { class: 'back-link', href: '#/profile' }, h('span', { html: ICONS.back }), 'Profile')),
       h(
         'div',
         { class: 'group' },

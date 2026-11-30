@@ -35,3 +35,141 @@ export async function signOutUser() {
   localStorage.setItem(SIGNED_OUT_KEY, '1');
   location.reload();
 }
+
+// ---------- Friends (stand-in for js/social-store.js) ----------
+// Seeded with two friends, one incoming request and one stranger to search for.
+const SOCIAL_KEY = 'gymlog-test-social';
+
+function fakeProfile(uid, username, displayName, seed, power) {
+  let x = seed;
+  const rand = () => ((x = (x * 9301 + 49297) % 233280) / 233280);
+  const days = {};
+  const today = new Date();
+  for (let i = 0; i < 371; i += 1) {
+    const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - i);
+    if (rand() < 0.42) {
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      days[key] = Math.round(6 + rand() * 24);
+    }
+  }
+  const sunday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - today.getDay());
+  const start = `${sunday.getFullYear()}-${String(sunday.getMonth() + 1).padStart(2, '0')}-${String(sunday.getDate()).padStart(2, '0')}`;
+  return {
+    uid,
+    username,
+    displayName,
+    photoURL: null,
+    updatedAt: Date.now(),
+    days,
+    radar: { chest: 20 + rand() * 30, back: 15 + rand() * 30, shoulders: 10 + rand() * 25, arms: 10 + rand() * 30, legs: 5 + rand() * 40, core: rand() * 20 },
+    streak: { current: Math.round(rand() * 12), best: 14 },
+    totalWorkouts: Object.keys(days).length,
+    yearWorkouts: Object.keys(days).length,
+    power,
+    rank: power >= 2000 ? 'Elite' : power >= 1200 ? 'Steel' : 'Iron',
+    week: { start, sets: Math.round(rand() * 60), workouts: Math.round(rand() * 4) },
+    prs: [
+      { exName: 'Bench press', kg: 90, reps: 5, e1rm: 105, date: start },
+      { exName: 'Squat', kg: 120, reps: 3, e1rm: 132, date: '2026-10-02' },
+    ],
+    achievements: ['w1', 'w10', 'w50', 's4', 'pr1', 'bench60'],
+  };
+}
+
+function seedSocial() {
+  const maya = fakeProfile('u-maya', 'maya_lifts', 'Maya Cohen', 7, 2140);
+  const dan = fakeProfile('u-dan', 'dan_strong', 'Dan Levi', 21, 1310);
+  return {
+    usernames: {
+      maya_lifts: { uid: 'u-maya', displayName: 'Maya Cohen', photoURL: null },
+      dan_strong: { uid: 'u-dan', displayName: 'Dan Levi', photoURL: null },
+      noa_fit: { uid: 'u-noa', displayName: 'Noa Bar', photoURL: null },
+      yoni: { uid: 'u-yoni', displayName: 'Yoni Mizrahi', photoURL: null },
+    },
+    profiles: { 'u-maya': maya, 'u-dan': dan, 'u-noa': fakeProfile('u-noa', 'noa_fit', 'Noa Bar', 3, 800), 'u-yoni': fakeProfile('u-yoni', 'yoni', 'Yoni Mizrahi', 11, 400) },
+    friends: { [user.uid]: { 'u-maya': { since: 1 }, 'u-dan': { since: 2 } }, 'u-maya': { [user.uid]: { since: 1 } }, 'u-dan': { [user.uid]: { since: 2 } } },
+    requests: {
+      [`u-noa_${user.uid}`]: { from: 'u-noa', to: user.uid, fromName: 'Noa Bar', fromUsername: 'noa_fit', fromPhoto: null, createdAt: Date.now() },
+    },
+  };
+}
+
+export function createSocialStore() {
+  const db = JSON.parse(localStorage.getItem(SOCIAL_KEY) || 'null') ?? seedSocial();
+  const watchers = new Set();
+  const save = () => {
+    localStorage.setItem(SOCIAL_KEY, JSON.stringify(db));
+    watchers.forEach((w) => w());
+  };
+  const watch = (read, onData, onError) => {
+    const run = () => {
+      try {
+        onData(structuredClone(read()));
+      } catch (err) {
+        onError?.(err);
+      }
+    };
+    watchers.add(run);
+    setTimeout(run);
+    return () => watchers.delete(run);
+  };
+  const isFriend = (a, b) => Boolean(db.friends[a]?.[b]);
+  const denied = () => Object.assign(new Error('Missing or insufficient permissions.'), { code: 'permission-denied' });
+  window.testSocial = { db, save };
+
+  return {
+    async getUsername(name) {
+      return db.usernames[name] ?? null;
+    },
+    async claimUsername(uid, name, oldName, card) {
+      if (db.usernames[name] && db.usernames[name].uid !== uid) throw Object.assign(new Error('taken'), { code: 'taken' });
+      db.usernames[name] = { uid, ...card };
+      if (oldName && oldName !== name) delete db.usernames[oldName];
+      db.profiles[uid] = { ...(db.profiles[uid] ?? {}), uid, username: name, ...card };
+      save();
+    },
+    watchProfile(uid, onData, onError) {
+      return watch(
+        () => {
+          if (uid !== user.uid && !isFriend(uid, user.uid)) throw denied();
+          return db.profiles[uid] ?? null;
+        },
+        onData,
+        onError,
+      );
+    },
+    async writeProfile(uid, data) {
+      db.profiles[uid] = structuredClone(data);
+      save();
+    },
+    watchFriends(uid, onData, onError) {
+      return watch(() => Object.entries(db.friends[uid] ?? {}).map(([id, v]) => ({ id, ...v })), onData, onError);
+    },
+    watchIncoming(uid, onData, onError) {
+      return watch(() => Object.entries(db.requests).filter(([, r]) => r.to === uid).map(([id, r]) => ({ id, ...r })), onData, onError);
+    },
+    watchOutgoing(uid, onData, onError) {
+      return watch(() => Object.entries(db.requests).filter(([, r]) => r.from === uid).map(([id, r]) => ({ id, ...r })), onData, onError);
+    },
+    async sendRequest(request) {
+      db.requests[`${request.from}_${request.to}`] = request;
+      save();
+    },
+    async acceptRequest(request) {
+      const since = Date.now();
+      (db.friends[request.to] ??= {})[request.from] = { since };
+      (db.friends[request.from] ??= {})[request.to] = { since };
+      delete db.requests[`${request.from}_${request.to}`];
+      save();
+    },
+    async deleteRequest(request) {
+      delete db.requests[`${request.from}_${request.to}`];
+      save();
+    },
+    async unfriend(uid, friendUid) {
+      delete db.friends[uid]?.[friendUid];
+      delete db.friends[friendUid]?.[uid];
+      save();
+    },
+  };
+}

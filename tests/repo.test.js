@@ -23,6 +23,24 @@ import {
   DAY_COLORS,
   nextDayColor,
 } from '../js/logic.js';
+import {
+  guessBodyParts,
+  dailyActivity,
+  heatLevel,
+  heatmapWeeks,
+  weekStreaks,
+  radarScores,
+  radarPercent,
+  e1rm,
+  strengthSeries,
+  personalRecords,
+  powerLevel,
+  rankFor,
+  computeStats,
+  buildPublicProfile,
+  validUsername,
+  mostTrainedExercise,
+} from '../js/stats.js';
 
 const results = [];
 async function test(name, fn) {
@@ -354,6 +372,146 @@ await test('changing exercises mid-workout leaves the split alone', () => {
   assertEqual(JSON.stringify(repo.getDay(push)), before);
   assertEqual(repo.getWorkout(w.id).exercises.length, 2);
   assertEqual(repo.getWorkout(w.id).exercises[0].sets.length, 2);
+});
+
+// ---------- Profile stats ----------
+
+// A finished workout. sets: [[kg, reps, done?], ...] per exercise.
+function wk(date, exercises, extra = {}) {
+  return {
+    id: newId(),
+    date,
+    dayName: extra.dayName ?? 'Day',
+    status: extra.status ?? 'done',
+    startedAt: extra.startedAt ?? parseDateKey(date).getTime() + 10 * 3600e3,
+    exercises: exercises.map(([exId, name, sets]) => ({
+      exId,
+      name,
+      sets: sets.map(([kg, reps, done = true]) => ({ kg, reps, done })),
+    })),
+  };
+}
+
+function addDaysKey(key, n) {
+  const d = parseDateKey(key);
+  d.setDate(d.getDate() + n);
+  return dateKey(d);
+}
+
+await test('guessBodyParts covers common exercise names', () => {
+  const expect = {
+    'Bench press': 'chest', 'Incline dumbbell press': 'chest', 'Push-ups': 'chest', 'Cable fly': 'chest', 'Pec deck': 'chest',
+    'Barbell row': 'back', 'Pull-up': 'back', 'Lat pulldown': 'back', 'Chin-ups': 'back', Deadlift: 'back', Shrugs: 'back',
+    'Chest supported row': 'back', 'Seated cable row': 'back',
+    'Overhead press': 'shoulders', OHP: 'shoulders', 'Lateral raise': 'shoulders', 'Face pull': 'shoulders',
+    'Rear delt fly': 'shoulders', 'Upright row': 'shoulders', 'Arnold press': 'shoulders', 'Push press': 'shoulders',
+    'Bicep curl': 'arms', 'Hammer curl': 'arms', 'Tricep pushdown': 'arms', 'Skull crushers': 'arms', Dips: 'arms',
+    'Close grip bench press': 'arms', 'Overhead tricep extension': 'arms',
+    'Back squat': 'legs', 'Leg press': 'legs', 'Leg curl': 'legs', 'Calf raise': 'legs', 'Hip thrust': 'legs',
+    'Bulgarian split squat': 'legs', 'Romanian deadlift': 'legs', RDL: 'legs',
+    Plank: 'core', 'Hanging leg raise': 'core', Crunches: 'core', 'Ab wheel rollout': 'core', 'Russian twist': 'core',
+    Zumba: null,
+  };
+  const wrong = Object.entries(expect).filter(([name, part]) => guessBodyParts(name).primary !== part);
+  assertEqual(wrong.map(([n]) => `${n}=${guessBodyParts(n).primary}`), []);
+  assertEqual(guessBodyParts('Bench press').secondary, ['arms', 'shoulders']);
+  assertEqual(guessBodyParts('Deadlift').secondary, ['legs']);
+});
+
+await test('new exercises are tagged; old ones get tagged once; tags can be fixed', () => {
+  const store = createMemoryStore({ profile: { exercises: { a: { name: 'Squat' }, b: { name: 'Mystery' } } } });
+  const repo = createRepo(store);
+  const id = repo.ensureExercise('Bench press');
+  assertEqual(repo.getCatalog()[id].primary, 'chest');
+  assertEqual(repo.tagUntaggedExercises(), 2);
+  assertEqual([repo.getCatalog().a.primary, repo.getCatalog().b.primary], ['legs', null]);
+  assertEqual(repo.tagUntaggedExercises(), 0);
+  repo.setExerciseParts('b', 'core', ['core', 'arms', 'nope']);
+  assertEqual(store.snapshot().profile.exercises.b, { name: 'Mystery', primary: 'core', secondary: ['arms'] });
+});
+
+await test('dailyActivity and heatLevel count done sets in finished workouts', () => {
+  const workouts = [
+    wk('2026-11-02', [['x', 'Bench', [[50, 5], [50, 5], [50, 5, false]]]], { dayName: 'Push' }),
+    wk('2026-11-02', [['y', 'Row', [[40, 8]]]], { dayName: 'Pull' }),
+    wk('2026-11-03', [['x', 'Bench', [[50, 5]]]], { status: 'active' }),
+  ];
+  assertEqual(dailyActivity(workouts), { '2026-11-02': { sets: 3, names: ['Push', 'Pull'] } });
+  assertEqual([0, 1, 9, 10, 17, 18, 25, 26].map((n) => heatLevel(n)), [0, 1, 1, 2, 2, 3, 3, 4]);
+  assertEqual(heatLevel(0, true), 1);
+  const weeks = heatmapWeeks('2026-11-30');
+  assertEqual([weeks.length, weeks[52][0], weeks[52][1], parseDateKey(weeks[0][0]).getDay()], [53, '2026-11-29', '2026-11-30', 0]);
+});
+
+await test('weekStreaks: goal weeks in a row, current week in progress, broken week', () => {
+  const dates = ['2026-11-01', '2026-11-03', '2026-11-08', '2026-11-10', '2026-11-15', '2026-11-17', '2026-11-29'];
+  const workouts = dates.map((d) => wk(d, []));
+  // Weeks of Nov 1, 8, 15 hit 2; Nov 22 missed; Nov 29 (this week) has 1 so far.
+  assertEqual(weekStreaks(workouts, 2, '2026-11-30'), { current: 0, best: 3, reachedOn: { 1: '2026-11-03', 2: '2026-11-10', 3: '2026-11-17' } });
+  const noGap = [...workouts, wk('2026-11-23', []), wk('2026-11-24', [])];
+  assertEqual(weekStreaks(noGap, 2, '2026-11-30').current, 4);
+  assertEqual(weekStreaks([...noGap, wk('2026-11-30', [])], 2, '2026-11-30').current, 5);
+  assertEqual(weekStreaks([], 3, '2026-11-30'), { current: 0, best: 0, reachedOn: {} });
+});
+
+await test('radarScores: 30-day window, secondary counts half, percent caps at 100', () => {
+  const catalog = { b: { name: 'Bench press', primary: 'chest', secondary: ['arms'] } };
+  const workouts = [
+    wk('2026-11-30', [['b', 'Bench press', [[60, 5], [60, 5]]], ['q', 'Squat', [[80, 5]]]]),
+    wk('2026-11-01', [['b', 'Bench press', [[60, 5]]]]),
+    wk('2026-10-31', [['b', 'Bench press', [[60, 5]]]]),
+  ];
+  assertEqual(radarScores(workouts, catalog, '2026-11-30'), { chest: 3, back: 0, shoulders: 0, arms: 1.5, legs: 1, core: 0 });
+  assertEqual([radarPercent(20), radarPercent(80)], [50, 100]);
+});
+
+await test('e1rm, strengthSeries and personalRecords', () => {
+  assertEqual([e1rm(100, 1), e1rm(100, 5), e1rm(0, 5), e1rm(100, 0)], [100, 116.7, 0, 0]);
+  const workouts = [
+    wk('2026-11-01', [['b', 'Bench', [[80, 5], [90, 1, false]]]]),
+    wk('2026-11-08', [['b', 'Bench', [[80, 4]]]]),
+    wk('2026-11-15', [['b', 'Bench', [[85, 5]]], ['r', 'Row', [[0, 10]]]]),
+  ];
+  const series = strengthSeries(workouts, 'b');
+  assertEqual(series.map((p) => [p.date, p.e1rm, p.pr]), [['2026-11-01', 93.3, true], ['2026-11-08', 90.7, false], ['2026-11-15', 99.2, true]]);
+  const { records, events } = personalRecords(workouts, { b: { name: 'Bench press' } });
+  assertEqual(records.map((r) => [r.exName, r.kg, r.reps, r.date]), [['Bench press', 85, 5, '2026-11-15']]);
+  assertEqual(events, ['2026-11-15']);
+  assertEqual(mostTrainedExercise(workouts), 'b');
+});
+
+await test('power level and rank thresholds', () => {
+  assertEqual(powerLevel({ sets30: 50, streak: 4, totalWorkouts: 20 }), 640);
+  assertEqual([rankFor(0).name, rankFor(299).name, rankFor(300).name, rankFor(5000).name], ['Rookie', 'Rookie', 'Regular', 'Legend']);
+  assertEqual([rankFor(500).next.name, rankFor(500).progress, rankFor(9999).next], ['Iron', 0.5, null]);
+});
+
+await test('achievements are computed with the date they were earned', () => {
+  const workouts = Array.from({ length: 10 }, (_, i) =>
+    wk(addDaysKey('2026-10-01', i * 2), [['b', 'Bench press', [[i === 9 ? 100 : 60, 3]]]], {
+      startedAt: parseDateKey(addDaysKey('2026-10-01', i * 2)).getTime() + 7 * 3600e3,
+    }),
+  );
+  const stats = computeStats({ workouts, catalog: {}, weeklyGoal: 2, todayKey: '2026-10-31' });
+  const get = (id) => stats.achievements.find((a) => a.id === id);
+  assertEqual([get('w1').date, get('w10').date, get('w50').earned, get('w50').progress], ['2026-10-01', '2026-10-19', false, 10]);
+  assertEqual([get('bench60').date, get('bench100').date, get('bench140').progress], ['2026-10-01', '2026-10-19', 100]);
+  assertEqual([get('early').earned, get('pr1').date], [true, '2026-10-19']);
+  assertEqual(get('balanced').earned, false);
+});
+
+await test('public profile is a summary with no workout details', () => {
+  const workouts = [wk('2026-11-29', [['b', 'Bench press', [[60, 5]]]]), wk('2025-01-01', [['b', 'Bench press', [[50, 5]]]])];
+  const stats = computeStats({ workouts, catalog: {}, weeklyGoal: 1, todayKey: '2026-11-30' });
+  const pub = buildPublicProfile({ uid: 'u', username: 'lifter', displayName: 'Lifter', photoURL: null, stats, now: 1 });
+  assertEqual(Object.keys(pub).sort(), ['achievements', 'days', 'displayName', 'photoURL', 'power', 'prs', 'radar', 'rank', 'streak', 'totalWorkouts', 'uid', 'updatedAt', 'username', 'week', 'yearWorkouts']);
+  assertEqual(pub.days, { '2026-11-29': 1 });
+  assertEqual(pub.week, { start: '2026-11-29', sets: 1, workouts: 1 });
+  assertEqual(JSON.stringify(pub).includes('"sets":['), false);
+});
+
+await test('validUsername', () => {
+  assertEqual(['Lifter_1', '@gym', ' ab ', 'a-b', 'x'.repeat(21), 'ok_name'].map(validUsername), ['lifter_1', 'gym', null, null, null, 'ok_name']);
 });
 
 // ---------- Report ----------

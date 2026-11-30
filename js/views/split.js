@@ -1,6 +1,7 @@
 // Split editor: #/split lists the days, #/split/{dayId} edits one day.
-import { h, clear, ICONS, toast, confirmDialog, promptDialog, pickExercise } from '../ui.js';
+import { h, clear, ICONS, toast, confirmDialog, promptDialog, pickExercise, pickBodyParts } from '../ui.js';
 import { parseReps, parseKg, formatKg, DAY_COLORS } from '../logic.js';
+import { BODY_PARTS, partName } from '../stats.js';
 
 export function title({ repo, params }) {
   return (params[0] && repo.getDay(params[0])?.name) || 'Split';
@@ -194,6 +195,25 @@ function dayEditor({ repo, navigate }, dayId) {
   );
 }
 
+// "Chest · also Arms, Shoulders": opens the body-part picker.
+function partTag(repo, exId, name) {
+  const entry = repo.getCatalog()[exId] ?? {};
+  const primary = entry.primary ?? null;
+  const secondary = entry.secondary ?? [];
+  const text = primary
+    ? [partName(primary), secondary.length && `also ${secondary.map(partName).join(', ')}`].filter(Boolean).join(' · ')
+    : 'Body part not set';
+  async function edit() {
+    const picked = await pickBodyParts({ title: name, parts: BODY_PARTS, primary, secondary });
+    if (picked) repo.setExerciseParts(exId, picked.primary, picked.secondary);
+  }
+  return h(
+    'button',
+    { class: primary ? 'part-tag' : 'part-tag is-unset', type: 'button', onclick: edit, 'aria-label': `Body part for ${name}: ${text}. Change` },
+    text,
+  );
+}
+
 function targetRow(repo, day, target, index) {
   const name = repo.exerciseName(target.exId);
 
@@ -275,6 +295,7 @@ function targetRow(repo, day, target, index) {
         onclick: removeExercise,
       }),
     ),
+    partTag(repo, target.exId, name),
     h(
       'div',
       { class: 'target-fields' },

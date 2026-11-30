@@ -18,6 +18,7 @@ import {
   MAX_REPS,
   MAX_KG,
 } from './logic.js';
+import { guessBodyParts, PART_IDS, computeStats } from './stats.js';
 
 export const DEFAULT_SETTINGS = { weeklyGoal: 3, restSeconds: 120 };
 export const DEFAULT_TARGET = { sets: 3, reps: 8, kg: 0 };
@@ -102,6 +103,19 @@ export function createRepo(store) {
   };
   const daysCopy = () => clone(getDays());
 
+  // Profile statistics, recomputed only when workouts, the catalog, the goal or the day change.
+  let statsCache = null;
+  function getStats(todayKey = dateKey()) {
+    const workouts = getWorkouts();
+    const catalog = getCatalog();
+    const weeklyGoal = { ...DEFAULT_SETTINGS, ...(state.profile?.settings ?? {}) }.weeklyGoal;
+    const c = statsCache;
+    if (c && c.workouts === workouts && c.catalog === catalog && c.weeklyGoal === weeklyGoal && c.todayKey === todayKey) return c.stats;
+    const stats = computeStats({ workouts, catalog, weeklyGoal, todayKey });
+    statsCache = { workouts, catalog, weeklyGoal, todayKey, stats };
+    return stats;
+  }
+
   function findExerciseIdByName(name) {
     const wanted = cleanName(name).toLowerCase();
     return Object.entries(getCatalog()).find(([, ex]) => ex.name.toLowerCase() === wanted)?.[0] ?? null;
@@ -114,7 +128,7 @@ export function createRepo(store) {
     const existing = findExerciseIdByName(clean);
     if (existing) return existing;
     const id = newId();
-    saveProfile({ exercises: { [id]: { name: clean } } });
+    saveProfile({ exercises: { [id]: { name: clean, ...guessBodyParts(clean) } } });
     return id;
   }
 
@@ -153,6 +167,8 @@ export function createRepo(store) {
       return weeklyGoal;
     },
 
+    getStats,
+
     // ---------- Exercise catalog ----------
 
     getCatalog,
@@ -172,6 +188,24 @@ export function createRepo(store) {
       if (!clean || (other && other !== exId)) return false;
       saveProfile({ exercises: { [exId]: { name: clean } } });
       return true;
+    },
+
+    // Body parts for the profile radar. primary: one id or null; secondary: other ids.
+    setExerciseParts(exId, primary, secondary = []) {
+      if (!getCatalog()[exId]) return;
+      const main = PART_IDS.includes(primary) ? primary : null;
+      const extra = main ? [...new Set(secondary)].filter((p) => PART_IDS.includes(p) && p !== main) : [];
+      saveProfile({ exercises: { [exId]: { primary: main, secondary: extra } } });
+    },
+
+    // Guesses body parts once for exercises added before tagging existed.
+    tagUntaggedExercises() {
+      const patch = {};
+      for (const [id, ex] of Object.entries(getCatalog())) {
+        if (ex.primary === undefined) patch[id] = guessBodyParts(ex.name);
+      }
+      if (Object.keys(patch).length) saveProfile({ exercises: patch });
+      return Object.keys(patch).length;
     },
 
     // ---------- Split ----------

@@ -45,6 +45,7 @@ export const ICONS = {
   minus: svg('<path d="M5 12h14"/>'),
   plus: svg('<path d="M12 5v14M5 12h14"/>'),
   split: svg('<path d="M4 6h16M4 12h16M4 18h10"/>'),
+  profile: svg('<circle cx="12" cy="8" r="4"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/>'),
   up: svg('<path d="m6 15 6-6 6 6"/>'),
   down: svg('<path d="m6 9 6 6 6-6"/>'),
   close: svg('<path d="M6 6l12 12M18 6 6 18"/>'),
@@ -283,3 +284,74 @@ export function stepper({ value, min, max, step = 1, label, unit, onChange }) {
   };
   return el;
 }
+
+// Body parts for an exercise: one main part and any others it also works.
+// parts: [{ id, name }]. Resolves { primary, secondary } or null when cancelled.
+export function pickBodyParts({ title, parts, primary = null, secondary = [] }) {
+  return openSheet('parts-title', (close) => {
+    let main = primary;
+    const extra = new Set(secondary);
+    const mainRow = h('div', { class: 'chip-row', role: 'radiogroup', 'aria-label': 'Main body part' });
+    const extraRow = h('div', { class: 'chip-row', role: 'group', 'aria-label': 'Also works' });
+    const draw = () => {
+      clear(mainRow).append(
+        ...parts.map((p) =>
+          h(
+            'button',
+            {
+              class: 'chip',
+              type: 'button',
+              role: 'radio',
+              'aria-checked': String(main === p.id),
+              onclick: () => {
+                main = main === p.id ? null : p.id;
+                extra.delete(main);
+                draw();
+              },
+            },
+            p.name,
+          ),
+        ),
+      );
+      clear(extraRow).append(
+        ...parts
+          .filter((p) => p.id !== main)
+          .map((p) =>
+            h(
+              'button',
+              {
+                class: 'chip chip-quiet',
+                type: 'button',
+                'aria-pressed': String(extra.has(p.id)),
+                disabled: !main,
+                onclick: () => {
+                  if (extra.has(p.id)) extra.delete(p.id);
+                  else extra.add(p.id);
+                  draw();
+                },
+              },
+              p.name,
+            ),
+          ),
+      );
+    };
+    draw();
+    return [
+      h('h2', { id: 'parts-title', class: 'sheet-title' }, title),
+      h('p', { class: 'sheet-body' }, 'Sets count fully for the main part and half for the others. This feeds your profile radar.'),
+      h('p', { class: 'chip-label' }, 'Main'),
+      mainRow,
+      h('p', { class: 'chip-label' }, 'Also works'),
+      extraRow,
+      h(
+        'div',
+        { class: 'sheet-actions' },
+        h('button', { class: 'btn btn-quiet', type: 'button', onclick: () => close(null) }, 'Cancel'),
+        h('button', { class: 'btn', type: 'button', onclick: () => close({ primary: main, secondary: main ? [...extra] : [] }) }, 'Save'),
+      ),
+    ];
+  });
+}
+
+// Open a custom bottom sheet. build(close) returns its content.
+export { openSheet };
