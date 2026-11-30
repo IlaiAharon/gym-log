@@ -1,10 +1,10 @@
 // Live workout logging: #/workout shows the unfinished workout.
-// The familiar tracker layout: Time / Volume / Sets at the top, one table per
-// exercise (Set, Previous, Kg, Reps, done), Finish within thumb reach. While a
-// number is being typed, keypad keys (- / + / Next) sit above the keyboard.
+// Time / Volume / Sets and a progress bar at the top, one card per exercise
+// with its set table (Set, Previous, Kg, Reps, done), Finish within thumb reach.
+// While a number is being typed, keypad keys (- / + / Next) sit above the keyboard.
 // The screen works on its own copy of the workout and saves it shortly after
 // each change, so typing never fights with incoming updates.
-import { h, clear, ICONS, toast, confirmDialog, actionSheet, pickExercise } from '../ui.js';
+import { h, clear, ICONS, micon, toast, confirmDialog, actionSheet, pickExercise } from '../ui.js';
 import {
   parseReps,
   parseKg,
@@ -12,6 +12,7 @@ import {
   describeChange,
   countSets,
   formatDayMonth,
+  formatLongDate,
   dateKey,
   MAX_REPS,
   MAX_KG,
@@ -31,6 +32,12 @@ const FIELDS = {
 
 export function title({ repo }) {
   return repo.getActiveWorkout()?.dayName ?? 'Workout';
+}
+
+export function kicker({ repo }) {
+  const active = repo.getActiveWorkout();
+  if (!active) return '';
+  return active.date === dateKey() ? 'Workout' : `Workout on ${formatLongDate(active.date)}`;
 }
 
 export function render(el, { repo, navigate }) {
@@ -91,7 +98,8 @@ export function render(el, { repo, navigate }) {
   const timeValue = h('span', { class: 'wk-stat-value' });
   const volumeValue = h('span', { class: 'wk-stat-value' });
   const setsValue = h('span', { class: 'wk-stat-value' });
-  const stat = (label, value) => h('div', {}, h('span', { class: 'wk-stat-label' }, label), value);
+  const stat = (label, value) => h('div', {}, value, h('span', { class: 'wk-stat-label' }, label));
+  const progressFill = h('span', { class: 'progress-fill' });
 
   function updateStats() {
     const { done, total } = countSets(w);
@@ -99,16 +107,21 @@ export function render(el, { repo, navigate }) {
     for (const ex of w.exercises) for (const s of ex.sets) if (s.done) volume += s.kg * s.reps;
     volumeValue.textContent = `${Math.round(volume).toLocaleString('en-GB')} kg`;
     setsValue.textContent = `${done} / ${total}`;
+    progressFill.style.setProperty('--progress', `${total ? (done / total) * 100 : 0}%`);
   }
+  // A running clock for today's workout; past workouts show their date.
+  const pad = (n) => String(n).padStart(2, '0');
   function updateTime() {
     if (!isToday) {
       timeValue.textContent = formatDayMonth(w.date);
       return;
     }
-    const minutes = Math.max(0, Math.floor((Date.now() - w.startedAt) / 60000));
-    timeValue.textContent = minutes >= 60 ? `${Math.floor(minutes / 60)}h ${minutes % 60}min` : `${minutes} min`;
+    const seconds = Math.max(0, Math.floor((Date.now() - w.startedAt) / 1000));
+    const hours = Math.floor(seconds / 3600);
+    const minutes = Math.floor((seconds % 3600) / 60);
+    timeValue.textContent = hours ? `${hours}:${pad(minutes)}:${pad(seconds % 60)}` : `${minutes}:${pad(seconds % 60)}`;
   }
-  const timeTimer = setInterval(updateTime, 30000);
+  const timeTimer = isToday ? setInterval(updateTime, 1000) : null;
 
   // ---------- Exercises ----------
 
@@ -132,17 +145,19 @@ export function render(el, { repo, navigate }) {
 
   function exerciseBlock(ex, exIndex) {
     const last = lastFor(ex.exId);
+    const complete = ex.sets.length > 0 && ex.sets.every((s) => s.done);
     return h(
       'section',
-      { class: 'exercise', dataset: { ex: String(exIndex) } },
+      { class: complete ? 'card exercise is-complete' : 'card exercise', dataset: { ex: String(exIndex) } },
       h(
         'div',
         { class: 'exercise-head' },
+        h('span', { class: 'num', 'aria-hidden': 'true' }, String(exIndex + 1)),
         h(
           'div',
           { class: 'exercise-titles' },
           h('h2', { class: 'exercise-name' }, ex.name),
-          h('p', { class: 'exercise-last' }, last ? `Previous from ${formatDayMonth(last.date)}` : 'First time logging this'),
+          h('p', { class: 'exercise-last' }, last ? `Last time ${formatDayMonth(last.date)}` : 'First time logging this'),
         ),
         h('button', {
           class: 'icon-btn',
@@ -243,9 +258,15 @@ export function render(el, { repo, navigate }) {
           set.done = !set.done;
           redrawExercise(exIndex);
           save();
+          if (set.done) {
+            navigator.vibrate?.(12);
+            const again = list.querySelector(`[data-ex="${exIndex}"] .set-row:nth-child(${setIndex + 1}) .check`);
+            again?.classList.add('just-done');
+            again?.focus();
+          }
         },
       },
-      h('span', { class: 'check-box', html: ICONS.check }),
+      h('span', { class: 'check-box' }, micon('check')),
     );
 
     return h(
@@ -417,6 +438,7 @@ export function render(el, { repo, navigate }) {
       'section',
       { class: 'page workout' },
       h('div', { class: 'wk-stats' }, stat(isToday ? 'Time' : 'Date', timeValue), stat('Volume', volumeValue), stat('Sets', setsValue)),
+      h('div', { class: 'progress', 'aria-hidden': 'true' }, progressFill),
       list,
       h(
         'div',
@@ -426,7 +448,7 @@ export function render(el, { repo, navigate }) {
       h(
         'div',
         { class: 'wk-footer' },
-        h('button', { class: 'btn btn-tonal', type: 'button', onclick: addExercise }, 'Add exercise'),
+        h('button', { class: 'btn btn-quiet', type: 'button', onclick: addExercise }, 'Add exercise'),
         h('button', { class: 'btn', type: 'button', onclick: finish }, 'Finish'),
       ),
       keybar,

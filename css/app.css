@@ -1,8 +1,12 @@
-/* Gym Log: phone only, portrait, dark.
-   The workout-tracker category's own language (set tables, routine cards,
-   blue primary actions, green completed sets), on Android's Material terms.
-   Every surface is dark and every label is light, so phone-wide "force dark"
-   modes, which flip light backgrounds and dark text, leave it unchanged. */
+/* Gym Log: phone only, portrait, dark. "Ink and lilac".
+   Cool near-black surfaces, quiet hairline cards, one soft lilac for actions,
+   progress and finished sets. No imagery: the numbers are the content.
+
+   Phone-wide "force dark" modes darken light backgrounds and lighten dark text.
+   Everything here survives them: surfaces are dark, labels are light, the lilac
+   sits under the darkening threshold, and the dark labels on lilac buttons are
+   painted as a background clipped to the text (backgrounds that dark are left
+   alone), with icons on lilac drawn as masks for the same reason. */
 
 @font-face {
   font-family: 'Barlow';
@@ -18,36 +22,38 @@
 }
 
 :root {
-  /* Surfaces, darkest to lightest (Material tonal elevation). */
-  --bg: #0f1013;
-  --s1: #191b1f;
-  --s2: #23262b;
-  --s3: #2e3238;
-  --line: #2a2d33;
+  /* Surfaces, darkest to lightest. */
+  --bg: #0d0d10;
+  --s1: #17171c;
+  --s2: #222228;
+  --s3: #35353d;
+  --line: #24242b;
 
-  --text: #f2f3f5;
-  --muted: #a0a7b2;
-  --faint: #707784;
+  --text: #f2f1f6;
+  --muted: #9a99a6;
+  --faint: #6c6b77;
 
-  /* One blue for actions. Fill with white labels; a lighter tint for blue text on dark. */
-  --accent: #2b67ec;
-  --accent-text: #74a5ff;
-  --accent-tonal: rgb(43 103 236 / 0.2);
+  /* Lilac: fills (with ink labels), text and tints. */
+  --accent: #bcaefc;
+  --accent-text: #c9bdff;
+  --accent-soft: rgb(188 174 252 / 0.14);
+  --ink: #110c26;
 
-  /* Green only means done and better, red only means worse or destructive. */
-  --done: #1f9d55;
-  --done-row: rgb(31 157 85 / 0.16);
-  --go: #4ade80;
-  --stop: #ff7b72;
-  --danger: #d6343c;
-  --wait: #f0b84a;
+  /* Lilac also means better; coral means worse or destructive. */
+  --better: var(--accent-text);
+  --worse: #ff8a7a;
+  --danger: #e5484d;
+  --ok: #7ee2a8;
+  --wait: #f2c46d;
 
   --font: 'Barlow', Roboto, system-ui, sans-serif;
 
   --touch: 48px;
   --gutter: 16px;
+  --radius: 20px;
+  --radius-small: 12px;
   --nav-h: 64px;
-  --radius: 14px;
+  --nav-gap: 12px;
 
   /* Space kept clear of Android's status bar and button bar. The safe-area
      values are 0 in some installed-app builds even though the app draws under
@@ -56,14 +62,10 @@
   --sys-bottom: 0px;
   --top-clear: max(env(safe-area-inset-top, 0px), var(--sys-top));
   --bottom-clear: max(env(safe-area-inset-bottom, 0px), var(--sys-bottom));
+  /* Height taken by the floating nav, so content can scroll clear of it. */
+  --nav-space: calc(var(--nav-h) + var(--nav-gap) * 2 + var(--bottom-clear));
 
   color-scheme: dark only;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    color-scheme: dark only;
-  }
 }
 
 *,
@@ -101,13 +103,12 @@ select {
   font-size: max(16px, 1rem);
 }
 
-::selection {
-  background: var(--accent);
-  color: #fff;
-}
-
 input {
   caret-color: var(--accent-text);
+}
+
+::selection {
+  background: rgb(188 174 252 / 0.35);
 }
 
 :focus-visible {
@@ -124,11 +125,22 @@ svg {
   flex: none;
 }
 
+/* Icons drawn as a mask, for use on lilac (see the note at the top). */
+.micon {
+  display: block;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  background-color: currentColor;
+  -webkit-mask: var(--icon) center / contain no-repeat;
+  mask: var(--icon) center / contain no-repeat;
+}
+
 /* ---------- Shell ---------- */
 
 .app {
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto auto auto;
+  grid-template-rows: auto minmax(0, 1fr) auto;
   height: 100dvh;
   max-width: 430px;
   margin: 0 auto;
@@ -136,20 +148,33 @@ svg {
 
 .topbar {
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   gap: 12px;
-  min-height: 56px;
-  padding: var(--top-clear) calc(var(--gutter) + env(safe-area-inset-right)) 0
+  min-height: 76px;
+  padding: calc(var(--top-clear) + 14px) calc(var(--gutter) + env(safe-area-inset-right)) 12px
     calc(var(--gutter) + env(safe-area-inset-left));
-  background: var(--bg);
+}
+
+.topbar-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.topbar-kicker {
+  margin: 0 0 2px;
+  color: var(--muted);
+  font-size: 0.9375rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .topbar-title {
   margin: 0;
-  min-width: 0;
-  font-size: 1.375rem;
+  font-size: 1.875rem;
   font-weight: 600;
-  line-height: 1.2;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -159,7 +184,11 @@ svg {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  margin-left: auto;
+  flex: none;
+  margin-bottom: 4px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: var(--s1);
   color: var(--muted);
   font-size: 0.8125rem;
   white-space: nowrap;
@@ -167,41 +196,60 @@ svg {
 
 .sync::before {
   content: '';
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
   background: var(--faint);
 }
 
 .sync[data-tone='ok']::before {
-  background: var(--go);
+  background: var(--ok);
 }
 .sync[data-tone='pending']::before {
   background: var(--wait);
 }
 .sync[data-tone='error'] {
-  color: var(--stop);
+  color: var(--worse);
 }
 .sync[data-tone='error']::before {
-  background: var(--stop);
+  background: var(--worse);
 }
 
 .view {
   position: relative;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 4px calc(var(--gutter) + env(safe-area-inset-right)) 24px calc(var(--gutter) + env(safe-area-inset-left));
-  scroll-padding-bottom: 140px;
+  padding: 4px calc(var(--gutter) + env(safe-area-inset-right)) calc(var(--nav-space) + 8px)
+    calc(var(--gutter) + env(safe-area-inset-left));
+  scroll-padding-bottom: 160px;
 }
 
+/* Screens without the nav (sign-in, loading) don't need room for it. */
+.app:has(.nav[hidden]) .view {
+  padding-bottom: 24px;
+}
+
+/* Floating bottom nav. */
 .nav {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--nav-gap) + var(--bottom-clear));
+  z-index: 4;
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: 1fr;
-  min-height: var(--nav-h);
-  padding: 0 env(safe-area-inset-right) var(--bottom-clear) env(safe-area-inset-left);
-  border-top: 1px solid var(--line);
-  background: var(--s1);
+  width: calc(100% - 2 * var(--gutter));
+  max-width: calc(430px - 2 * var(--gutter));
+  height: var(--nav-h);
+  margin: 0 auto;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgb(23 23 28 / 0.94);
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.5);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
 }
 
 /* While typing, the keyboard needs the room more than the nav does. */
@@ -214,8 +262,7 @@ body.is-typing .nav {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 4px;
-  min-height: var(--nav-h);
+  gap: 3px;
   color: var(--muted);
   text-decoration: none;
   font-size: 0.75rem;
@@ -225,10 +272,15 @@ body.is-typing .nav {
 .nav-icon {
   display: grid;
   place-items: center;
-  width: 64px;
-  height: 32px;
+  width: 56px;
+  height: 30px;
   border-radius: 999px;
   transition: background-color 0.2s ease;
+}
+
+.nav-icon svg {
+  width: 22px;
+  height: 22px;
 }
 
 .nav-item.is-active {
@@ -236,8 +288,23 @@ body.is-typing .nav {
 }
 
 .nav-item.is-active .nav-icon {
-  background: var(--accent-tonal);
+  background: var(--accent-soft);
   color: var(--accent-text);
+}
+
+/* Bars under the content (workout in progress, new version), clear of the nav. */
+.dock {
+  display: grid;
+  gap: 8px;
+  padding: 0 calc(var(--gutter) + env(safe-area-inset-right)) 0 calc(var(--gutter) + env(safe-area-inset-left));
+}
+
+.dock:has(.banner:not([hidden])) {
+  padding-bottom: calc(var(--nav-space) + 4px);
+}
+
+body.has-footer .dock:has(.banner:not([hidden])) {
+  padding-bottom: calc(8px + var(--bottom-clear));
 }
 
 .banner {
@@ -245,10 +312,10 @@ body.is-typing .nav {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin: 0 var(--gutter) 10px;
   padding: 8px 8px 8px 16px;
+  border: 1px solid var(--line);
   border-radius: var(--radius);
-  background: var(--s2);
+  background: var(--s1);
 }
 
 .banner-text {
@@ -257,28 +324,28 @@ body.is-typing .nav {
 }
 
 .banner-resume {
-  background: var(--accent);
-  color: #fff;
+  border-color: transparent;
+  background: var(--accent-soft);
+  color: var(--accent-text);
 }
 
-.banner-resume .btn {
-  background: rgb(255 255 255 / 0.18);
-  color: #fff;
+/* With a banner showing, the view stops short of it rather than under the nav. */
+.app:has(.banner:not([hidden])) .view {
+  padding-bottom: 16px;
 }
 
-/* Material snackbar: bottom, above the nav (and the workout footer). */
 .toast {
   position: fixed;
   left: 50%;
-  bottom: calc(var(--nav-h) + var(--bottom-clear) + 12px);
+  bottom: calc(var(--nav-space) + 8px);
   z-index: 10;
   width: max-content;
   max-width: calc(100% - 32px);
-  padding: 14px 18px;
-  border-radius: 10px;
+  padding: 13px 18px;
+  border-radius: 14px;
   background: var(--s3);
   color: var(--text);
-  box-shadow: 0 6px 20px rgb(0 0 0 / 0.45);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.5);
   transform: translate(-50%, 8px);
   opacity: 0;
   pointer-events: none;
@@ -288,7 +355,7 @@ body.is-typing .nav {
 }
 
 body.has-footer .toast {
-  bottom: calc(var(--nav-h) + var(--bottom-clear) + 84px);
+  bottom: calc(var(--bottom-clear) + 88px);
 }
 
 .toast.is-visible {
@@ -298,29 +365,40 @@ body.has-footer .toast {
 
 /* ---------- Buttons ---------- */
 
+/* Primary: lilac pill with an ink label (painted as a clipped background). */
 .btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  min-height: var(--touch);
-  padding: 0 20px;
+  min-height: 50px;
+  padding: 0 22px;
   border: 0;
-  border-radius: 12px;
-  background: var(--accent);
-  color: #fff;
+  border-radius: 999px;
+  color: transparent;
+  background-color: transparent;
+  background-image: linear-gradient(var(--ink), var(--ink)), linear-gradient(var(--accent), var(--accent));
+  -webkit-background-clip: text, border-box;
+  background-clip: text, border-box;
   font-size: 1.0625rem;
   font-weight: 600;
   text-decoration: none;
+  white-space: nowrap;
   cursor: pointer;
   touch-action: manipulation;
   transition:
-    background-color 0.15s ease,
-    filter 0.15s ease;
+    transform 0.12s ease,
+    opacity 0.15s ease;
+}
+
+.btn .micon {
+  width: 20px;
+  height: 20px;
+  background-color: var(--ink);
 }
 
 .btn:active {
-  filter: brightness(1.15);
+  transform: scale(0.97);
 }
 
 .btn:disabled {
@@ -329,33 +407,44 @@ body.has-footer .toast {
 
 .btn-big {
   width: 100%;
-  min-height: 52px;
+  min-height: 54px;
 }
 
 .btn-small {
-  padding: 0 16px;
+  min-height: var(--touch);
+  padding: 0 18px;
   font-size: 1rem;
 }
 
-.btn-tonal {
-  background: var(--accent-tonal);
-  color: var(--accent-text);
+/* Secondary styles drop the clipped label and use plain light text. */
+.btn-quiet,
+.btn-tonal,
+.btn-danger,
+.btn-danger-quiet {
+  background-image: none;
+  -webkit-background-clip: border-box;
+  background-clip: border-box;
 }
 
 .btn-quiet {
-  background: var(--s2);
+  background-color: var(--s2);
   color: var(--text);
 }
 
+.btn-tonal {
+  background-color: var(--accent-soft);
+  color: var(--accent-text);
+}
+
 .btn-danger {
-  background: var(--danger);
+  background-color: var(--danger);
   color: #fff;
 }
 
 .btn-danger-quiet {
   width: 100%;
-  background: transparent;
-  color: var(--stop);
+  background-color: transparent;
+  color: var(--worse);
 }
 
 .icon-btn {
@@ -372,6 +461,11 @@ body.has-footer .toast {
   touch-action: manipulation;
 }
 
+.icon-btn svg {
+  width: 22px;
+  height: 22px;
+}
+
 .icon-btn:active {
   background: var(--s2);
 }
@@ -382,13 +476,8 @@ body.has-footer .toast {
 
 /* ---------- Pages ---------- */
 
-.page-date {
-  margin: 0 0 16px;
-  color: var(--muted);
-}
-
 .page-hint {
-  margin: 4px 0 16px;
+  margin: 0 0 14px;
   color: var(--muted);
   font-size: 0.9375rem;
 }
@@ -403,7 +492,7 @@ body.has-footer .toast {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin: 0 0 8px -8px;
+  margin: 0 0 10px -8px;
 }
 
 .back-link {
@@ -421,8 +510,8 @@ body.has-footer .toast {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin: 24px 0 10px;
-  font-size: 1.125rem;
+  margin: 24px 2px 8px;
+  font-size: 1.0625rem;
   font-weight: 600;
 }
 
@@ -430,22 +519,23 @@ body.has-footer .toast {
   display: inline-flex;
   align-items: center;
   min-height: var(--touch);
-  padding: 0 4px;
+  padding: 0 2px 0 12px;
   color: var(--accent-text);
   font-size: 0.9375rem;
   text-decoration: none;
 }
 
-.card {
+.card,
+.empty,
+.group {
   padding: 16px;
+  border: 1px solid var(--line);
   border-radius: var(--radius);
   background: var(--s1);
 }
 
 .empty {
-  padding: 24px 20px;
-  border-radius: var(--radius);
-  background: var(--s1);
+  padding: 22px 20px;
 }
 
 .empty-title {
@@ -463,9 +553,6 @@ body.has-footer .toast {
 
 .group {
   margin-bottom: 12px;
-  padding: 16px;
-  border-radius: var(--radius);
-  background: var(--s1);
 }
 
 .group-title {
@@ -493,7 +580,45 @@ body.has-footer .toast {
 }
 
 .group + .btn-danger-quiet {
-  margin-top: 8px;
+  margin-top: 4px;
+}
+
+/* Small numbered circle (exercise order). */
+.num {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--s2);
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.meta {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+/* Thin progress bar. */
+.progress {
+  height: 4px;
+  border-radius: 4px;
+  background: var(--s2);
+  overflow: hidden;
+}
+
+.progress-fill {
+  display: block;
+  height: 100%;
+  width: var(--progress, 0%);
+  border-radius: 4px;
+  background: var(--accent);
+  transition: width 0.3s ease;
 }
 
 /* ---------- Stepper (settings) ---------- */
@@ -506,21 +631,19 @@ body.has-footer .toast {
   max-width: 260px;
 }
 
-.stepper-btn,
-.step-btn {
+.stepper-btn {
   display: grid;
   place-items: center;
   width: var(--touch);
   height: var(--touch);
   border: 0;
-  border-radius: 12px;
+  border-radius: 50%;
   background: var(--s2);
   cursor: pointer;
   touch-action: manipulation;
 }
 
-.stepper-btn:active,
-.step-btn:active {
+.stepper-btn:active {
   background: var(--s3);
 }
 
@@ -554,7 +677,7 @@ body.has-footer .toast {
   flex-direction: column;
   justify-content: flex-end;
   min-height: 100%;
-  padding: 48px 0 calc(24px + var(--bottom-clear));
+  padding: 48px 4px calc(24px + var(--bottom-clear));
 }
 
 .welcome-mark {
@@ -562,6 +685,7 @@ body.has-footer .toast {
   font-size: 2.75rem;
   font-weight: 600;
   line-height: 1.05;
+  letter-spacing: -0.02em;
 }
 
 .welcome-line {
@@ -580,28 +704,25 @@ body.has-footer .toast {
   gap: 12px;
 }
 
-.welcome-actions .btn {
-  min-height: 52px;
-}
-
 .welcome-error {
   margin: 0;
-  color: var(--stop);
+  color: var(--worse);
 }
 
 .welcome-error:empty {
   display: none;
 }
 
-/* ---------- Sheets (Material bottom sheets) ---------- */
+/* ---------- Sheets ---------- */
 
 .sheet {
   width: 100%;
   max-width: 430px;
   margin: auto auto 0;
   padding: 12px var(--gutter) calc(16px + var(--bottom-clear));
-  border: 0;
-  border-radius: 24px 24px 0 0;
+  border: 1px solid var(--line);
+  border-bottom: 0;
+  border-radius: 28px 28px 0 0;
   background: var(--s1);
   color: var(--text);
 }
@@ -611,13 +732,13 @@ body.has-footer .toast {
   display: block;
   width: 36px;
   height: 4px;
-  margin: 0 auto 16px;
+  margin: 0 auto 18px;
   border-radius: 2px;
   background: var(--s3);
 }
 
 .sheet::backdrop {
-  background: rgb(0 0 0 / 0.6);
+  background: rgb(0 0 0 / 0.65);
 }
 
 .sheet-tall {
@@ -671,12 +792,16 @@ body.has-footer .toast {
   cursor: pointer;
 }
 
+.sheet-item:last-child {
+  border-bottom: 0;
+}
+
 .sheet-item:active {
   background: var(--s2);
 }
 
 .sheet-item.is-danger {
-  color: var(--stop);
+  color: var(--worse);
 }
 
 .sheet-item.is-new {
@@ -691,14 +816,14 @@ body.has-footer .toast {
 .field {
   width: 100%;
   min-height: 52px;
-  padding: 0 14px;
+  padding: 0 16px;
   border: 1.5px solid var(--s3);
-  border-radius: 12px;
+  border-radius: 14px;
   background: var(--s2);
 }
 
 .field:focus {
-  border-color: var(--accent-text);
+  border-color: var(--accent);
   outline: none;
 }
 
@@ -712,140 +837,197 @@ body.has-footer .toast {
 
 /* ---------- Home ---------- */
 
-.week-card {
+.week-head {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   justify-content: space-between;
   gap: 12px;
 }
 
-.week-dots {
-  display: grid;
-  grid-template-columns: repeat(7, 28px);
-  gap: 3px;
-  flex: none;
-}
-
-.week-dot {
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  background: var(--s2);
-  color: var(--muted);
-  font-size: 0.75rem;
+.week-title {
+  margin: 0;
+  font-size: 0.9375rem;
   font-weight: 600;
 }
 
-.week-dot.is-gym {
-  background: var(--done);
-  color: #fff;
+.week-days {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+  text-align: center;
 }
 
-.week-dot.is-today:not(.is-gym) {
-  background: transparent;
-  box-shadow: inset 0 0 0 2px var(--accent-text);
-  color: var(--text);
-}
-
-.week-dot.is-future {
-  background: transparent;
-  color: var(--faint);
-}
-
-.week-summary {
-  margin: 0;
-  white-space: nowrap;
-  text-align: right;
-  color: var(--muted);
-  font-size: 0.8125rem;
-  line-height: 1.3;
-}
-
-.week-summary strong {
+.week-letter {
   display: block;
-  color: var(--text);
-  font-size: 1.25rem;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.week-date {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin: 4px auto 0;
+  border-radius: 50%;
+  color: var(--muted);
+  font-size: 0.9375rem;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 
-.routines {
-  display: grid;
-  gap: 10px;
+.is-gym .week-date {
+  background: var(--accent-soft);
+  color: var(--accent-text);
 }
 
-.routine {
-  display: grid;
-  gap: 4px;
+.is-today .week-date {
+  box-shadow: inset 0 0 0 2px var(--accent);
+  color: var(--text);
 }
 
-.routine.is-next {
-  box-shadow: inset 0 0 0 1.5px var(--accent);
+.is-future .week-date {
+  color: var(--faint);
 }
 
-.routine-head {
+.next-card {
+  margin-top: 12px;
+}
+
+.next-label {
   display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 28px;
-}
-
-.routine-name {
+  justify-content: space-between;
+  gap: 12px;
   margin: 0;
-  min-width: 0;
-  font-size: 1.1875rem;
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-
-.badge {
-  flex: none;
-  padding: 3px 10px;
-  border-radius: 999px;
-  background: var(--accent-tonal);
   color: var(--accent-text);
   font-size: 0.8125rem;
   font-weight: 600;
 }
 
-.routine-ex {
-  margin: 0;
+.next-label span:last-child {
   color: var(--muted);
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
+  font-weight: 400;
 }
 
-.routine-meta {
-  margin: 0 0 8px;
-  color: var(--faint);
+.next-name {
+  margin: 2px 0 2px;
+  font-size: 1.75rem;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+
+.next-list {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.next-ex {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  border-top: 1px solid var(--line);
+  font-size: 0.9375rem;
+}
+
+.next-ex:first-child {
+  border-top: 0;
+}
+
+.next-ex-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.next-ex-target {
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.next-more {
+  margin: 2px 0 0 36px;
+  color: var(--muted);
   font-size: 0.875rem;
 }
 
-.routine .btn {
+.next-card .progress {
+  margin: 14px 0 8px;
+}
+
+.next-card .btn {
   width: 100%;
+  margin-top: 14px;
 }
 
-.swatch {
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: var(--swatch);
-  flex: none;
-}
-
-.progress-card {
+.routines {
   display: grid;
-  gap: 4px;
-  margin-bottom: 4px;
-  background: var(--accent-tonal);
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-.progress-card .routine-meta {
-  color: var(--accent-text);
+.routine {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 10px 12px 14px;
+}
+
+.stripe {
+  align-self: stretch;
+  width: 4px;
+  flex: none;
+  border-radius: 4px;
+  background: var(--swatch);
+}
+
+.routine-text {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 0;
+}
+
+.routine-name {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.play-btn {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: var(--touch);
+  height: var(--touch);
+  border: 0;
+  border-radius: 50%;
+  background: var(--s2);
+  color: var(--text);
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: transform 0.12s ease;
+}
+
+.play-btn svg {
+  width: 18px;
+  height: 18px;
+}
+
+.play-btn:active {
+  transform: scale(0.94);
+  background: var(--s3);
 }
 
 /* ---------- Split editor ---------- */
@@ -853,7 +1035,7 @@ body.has-footer .toast {
 .day-list,
 .target-list {
   display: grid;
-  gap: 10px;
+  gap: 8px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -863,9 +1045,7 @@ body.has-footer .toast {
   display: flex;
   align-items: center;
   gap: 2px;
-  padding: 4px 4px 4px 16px;
-  border-radius: var(--radius);
-  background: var(--s1);
+  padding: 6px 4px 6px 14px;
 }
 
 .day-open {
@@ -873,7 +1053,7 @@ body.has-footer .toast {
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 14px;
   min-height: 60px;
   color: inherit;
   text-decoration: none;
@@ -898,8 +1078,8 @@ body.has-footer .toast {
 .color-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  margin: 4px 0 16px;
+  gap: 6px;
+  margin: 0 0 16px;
 }
 
 .color-choice {
@@ -916,8 +1096,8 @@ body.has-footer .toast {
 .color-choice::before {
   content: '';
   grid-area: 1 / 1;
-  width: 28px;
-  height: 28px;
+  width: 26px;
+  height: 26px;
   border-radius: 50%;
   background: var(--swatch);
 }
@@ -929,19 +1109,17 @@ body.has-footer .toast {
 .color-choice[aria-pressed='true']::before {
   box-shadow:
     0 0 0 3px var(--bg),
-    0 0 0 5px var(--text);
+    0 0 0 5px var(--accent);
 }
 
 .target-row {
-  padding: 12px 12px 14px 16px;
-  border-radius: var(--radius);
-  background: var(--s1);
+  padding: 10px 8px 14px 14px;
 }
 
 .target-head {
   display: flex;
   align-items: center;
-  gap: 0;
+  gap: 10px;
   margin-bottom: 6px;
 }
 
@@ -952,7 +1130,7 @@ body.has-footer .toast {
   padding: 0;
   border: 0;
   background: transparent;
-  color: var(--accent-text);
+  color: var(--text);
   font-size: 1.0625rem;
   font-weight: 600;
   text-align: left;
@@ -964,6 +1142,7 @@ body.has-footer .toast {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 8px;
+  padding-right: 6px;
 }
 
 .target-field {
@@ -982,7 +1161,7 @@ body.has-footer .toast {
   min-width: 0;
   min-height: var(--touch);
   border: 1.5px solid transparent;
-  border-radius: 10px;
+  border-radius: var(--radius-small);
   background: var(--s2);
   font-size: 1.0625rem;
   font-weight: 600;
@@ -992,7 +1171,7 @@ body.has-footer .toast {
 
 .num-field:focus,
 .cell-input:focus {
-  border-color: var(--accent-text);
+  border-color: var(--accent);
   outline: none;
 }
 
@@ -1002,9 +1181,15 @@ body.has-footer .toast {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 8px;
-  margin-bottom: 8px;
-  padding: 2px 0 12px;
-  border-bottom: 1px solid var(--line);
+  margin: 0 2px 10px;
+}
+
+.wk-stat-value {
+  display: block;
+  font-size: 1.375rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
 }
 
 .wk-stat-label {
@@ -1013,22 +1198,28 @@ body.has-footer .toast {
   font-size: 0.8125rem;
 }
 
-.wk-stat-value {
-  display: block;
-  font-size: 1.125rem;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
+.workout > .progress {
+  margin: 0 2px 14px;
+}
+
+.exercise-list {
+  display: grid;
+  gap: 12px;
 }
 
 .exercise {
-  padding: 14px 0 8px;
-  border-bottom: 1px solid var(--line);
+  padding: 12px 12px 12px 14px;
 }
 
 .exercise-head {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 10px;
+}
+
+.exercise.is-complete .exercise-head .num {
+  background: var(--accent-soft);
+  color: var(--accent-text);
 }
 
 .exercise-titles {
@@ -1038,7 +1229,6 @@ body.has-footer .toast {
 
 .exercise-name {
   margin: 0;
-  color: var(--accent-text);
   font-size: 1.125rem;
   font-weight: 600;
   line-height: 1.25;
@@ -1046,13 +1236,19 @@ body.has-footer .toast {
 }
 
 .exercise-last {
-  margin: 2px 0 0;
-  color: var(--faint);
+  margin: 1px 0 0;
+  color: var(--muted);
   font-size: 0.8125rem;
 }
 
+.exercise-head .icon-btn {
+  margin-right: -6px;
+}
+
 .set-table {
-  margin: 0 -8px;
+  display: grid;
+  gap: 4px;
+  margin: 0;
   padding: 0;
   list-style: none;
 }
@@ -1060,15 +1256,14 @@ body.has-footer .toast {
 .set-head,
 .set-row {
   display: grid;
-  grid-template-columns: 30px minmax(0, 1fr) 68px 56px 48px;
+  grid-template-columns: 24px minmax(0, 1fr) 66px 54px 44px;
   gap: 6px;
   align-items: center;
-  padding: 0 4px 0 8px;
 }
 
 .set-head {
-  height: 30px;
-  margin: 6px -8px 0;
+  height: 28px;
+  margin-top: 6px;
   color: var(--faint);
   font-size: 0.75rem;
   font-weight: 600;
@@ -1083,27 +1278,29 @@ body.has-footer .toast {
 
 .set-row {
   min-height: 56px;
-  border-radius: 10px;
+  margin: 0 -6px;
+  padding: 0 0 0 6px;
+  border-radius: 14px;
   transition: background-color 0.2s ease;
 }
 
 .set-row.is-done {
-  background: var(--done-row);
+  background: var(--accent-soft);
 }
 
 .set-n {
   color: var(--muted);
   font-weight: 600;
   text-align: center;
+  font-variant-numeric: tabular-nums;
 }
 
 .set-prev {
   min-width: 0;
   display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  column-gap: 6px;
+  flex-direction: column;
   color: var(--muted);
+  font-size: 0.875rem;
   font-variant-numeric: tabular-nums;
   line-height: 1.25;
 }
@@ -1111,32 +1308,41 @@ body.has-footer .toast {
 .set-change {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
-  font-size: 0.8125rem;
+  gap: 3px;
+  font-size: 0.75rem;
   font-weight: 600;
   white-space: nowrap;
 }
 
 .set-change[data-result='better'] {
-  color: var(--go);
+  color: var(--better);
 }
 .set-change[data-result='same'] {
   color: var(--muted);
 }
 .set-change[data-result='worse'] {
-  color: var(--stop);
+  color: var(--worse);
+}
+
+.set-row .cell-input {
+  min-height: 44px;
+  font-size: 1.0625rem;
 }
 
 .set-row.is-done .cell-input {
   background: transparent;
 }
 
-/* The one-tap "done" target: a 30px box inside a 48px hit area. */
+.set-row.is-done .cell-input:focus {
+  background: var(--s2);
+}
+
+/* The one-tap "done" target: a 30px circle inside a 44px+ hit area. */
 .check {
   display: grid;
   place-items: center;
-  width: var(--touch);
-  height: var(--touch);
+  width: 44px;
+  height: 52px;
   border: 0;
   background: transparent;
   cursor: pointer;
@@ -1148,36 +1354,65 @@ body.has-footer .toast {
   place-items: center;
   width: 30px;
   height: 30px;
-  border-radius: 8px;
-  background: var(--s3);
-  color: var(--faint);
-  transition: background-color 0.15s ease;
+  border: 2px solid var(--s3);
+  border-radius: 50%;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    transform 0.15s ease;
 }
 
-.check-box svg {
-  width: 20px;
-  height: 20px;
-  stroke-width: 2.6;
+.check-box .micon {
+  width: 18px;
+  height: 18px;
+  background-color: var(--ink);
+  opacity: 0;
 }
 
 .check[aria-pressed='true'] .check-box {
-  background: var(--done);
-  color: #fff;
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.check[aria-pressed='true'] .check-box .micon {
+  opacity: 1;
+}
+
+.check.just-done .check-box {
+  animation: pop 0.28s ease;
+}
+
+@keyframes pop {
+  40% {
+    transform: scale(1.18);
+  }
+  100% {
+    transform: scale(1);
+  }
 }
 
 .add-set {
   width: 100%;
-  margin: 8px 0 4px;
-  min-height: 44px;
+  min-height: var(--touch);
+  margin-top: 6px;
+  border: 1px dashed var(--s3);
+  border-radius: 14px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.9375rem;
+}
+
+.add-set svg {
+  width: 18px;
+  height: 18px;
 }
 
 .workout-more {
   display: grid;
-  gap: 8px;
-  padding: 16px 0 8px;
+  padding: 12px 0 0;
 }
 
-/* Finish and Add exercise, always within thumb reach. */
+/* Add exercise and Finish, always within thumb reach. */
 .wk-footer {
   position: sticky;
   bottom: 0;
@@ -1185,21 +1420,25 @@ body.has-footer .toast {
   display: grid;
   grid-template-columns: 1fr 1.3fr;
   gap: 10px;
-  margin: 8px calc(-1 * var(--gutter)) 0;
-  padding: 10px var(--gutter);
-  border-top: 1px solid var(--line);
-  background: var(--bg);
+  margin: 0 calc(-1 * var(--gutter));
+  padding: 20px var(--gutter) calc(14px + var(--bottom-clear));
+  background: linear-gradient(rgb(13 13 16 / 0), var(--bg) 40%);
+}
+
+/* The workout has its own footer instead of the nav. */
+body.has-footer .nav {
+  display: none;
+}
+
+body.has-footer .view {
+  padding-bottom: 0;
 }
 
 body.is-typing .wk-footer {
   display: none;
 }
 
-.view:has(.wk-footer) {
-  padding-bottom: 0;
-}
-
-/* Strong-style keypad keys: shown above the number keyboard while typing. */
+/* Keypad keys shown above the number keyboard while typing. */
 .keybar {
   position: fixed;
   left: 0;
@@ -1211,8 +1450,10 @@ body.is-typing .wk-footer {
   gap: 8px;
   max-width: 430px;
   margin: 0 auto;
-  padding: 8px var(--gutter);
-  border-top: 1px solid var(--line);
+  padding: 10px var(--gutter);
+  border: 1px solid var(--line);
+  border-bottom: 0;
+  border-radius: 22px 22px 0 0;
   background: var(--s1);
 }
 
@@ -1222,6 +1463,7 @@ body.is-typing .keybar {
 
 .keybar .btn {
   min-height: var(--touch);
+  padding: 0 12px;
 }
 
 @media (prefers-reduced-motion: reduce) {

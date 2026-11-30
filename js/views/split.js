@@ -6,14 +6,18 @@ export function title({ repo, params }) {
   return (params[0] && repo.getDay(params[0])?.name) || 'Split';
 }
 
+export function kicker({ repo, params }) {
+  if (params[0]) return 'Split day';
+  const n = repo.getDays().length;
+  return n ? `${n} ${n === 1 ? 'day' : 'days'} in rotation` : '';
+}
+
 export function render(el, ctx) {
-  const { repo, params, setDayColor } = ctx;
+  const { repo, params } = ctx;
   const draw = () => {
     // Don't redraw under the user's fingers while they type a target.
     if (el.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;
     const dayId = params[0];
-    // Inside a day, the screen takes on that day's colour.
-    setDayColor(dayId && repo.getDay(dayId) ? repo.colorOf(dayId) : null);
     clear(el).append(dayId ? dayEditor(ctx, dayId) : dayList(ctx));
   };
   return repo.subscribe(draw);
@@ -64,11 +68,11 @@ function dayList({ repo, navigate }) {
       days.map((day, i) =>
         h(
           'li',
-          { class: 'day-row' },
+          { class: 'card day-row' },
           h(
             'a',
             { class: 'day-open', href: `#/split/${day.id}` },
-            h('span', { class: 'swatch', style: `--swatch:${repo.colorOf(day.id).bg}` }),
+            h('span', { class: 'stripe', style: `--swatch:${repo.colorOf(day.id).bg}`, 'aria-hidden': 'true' }),
             h(
               'span',
               { class: 'day-text' },
@@ -241,10 +245,11 @@ function targetRow(repo, day, target, index) {
 
   return h(
     'li',
-    { class: 'target-row' },
+    { class: 'card target-row' },
     h(
       'div',
       { class: 'target-head' },
+      h('span', { class: 'num', 'aria-hidden': 'true' }, String(index + 1)),
       h('button', { class: 'target-name', type: 'button', onclick: renameExercise, 'aria-label': `Rename ${name}` }, name),
       h('button', {
         class: 'icon-btn',

@@ -1,6 +1,5 @@
 import { firebaseConfig } from '../firebase-config.js';
 import { h, clear, toast, confirmDialog, ICONS } from './ui.js';
-import { dayColor } from './logic.js';
 import * as home from './views/home.js';
 import * as split from './views/split.js';
 import * as workout from './views/workout.js';
@@ -15,12 +14,12 @@ const VIEWS = [
 ];
 
 const titleEl = document.getElementById('title');
+const kickerEl = document.getElementById('kicker');
 const viewEl = document.getElementById('view');
 const navEl = document.getElementById('nav');
 const syncEl = document.getElementById('sync');
 const bannerEl = document.getElementById('banner');
 const resumeEl = document.getElementById('resume');
-const appEl = document.querySelector('.app');
 
 // ---------- Clearing Android's status bar and button bar ----------
 // Some Chrome builds draw installed apps under both system bars on Android 15
@@ -143,8 +142,8 @@ function showChrome(visible) {
   syncEl.hidden = !visible;
   titleEl.hidden = !visible;
   if (!visible) {
+    kickerEl.hidden = true;
     resumeEl.hidden = true;
-    setDayColor(null);
   }
 }
 
@@ -249,10 +248,12 @@ function renderRoute() {
   const view = VIEWS.find((v) => v.id === id);
   cleanupView?.();
   cleanupView = null;
-  const ctx = { repo, user, params, navigate, signOut, checkForUpdate, setDayColor, screenReport };
-  setDayColor(null);
-  const { title } = view.module;
-  titleEl.textContent = typeof title === 'function' ? title(ctx) : title;
+  const ctx = { repo, user, params, navigate, signOut, checkForUpdate, screenReport };
+  // Each screen has a title and an optional small line above it.
+  const text = (value) => (typeof value === 'function' ? value(ctx) : value) ?? '';
+  titleEl.textContent = text(view.module.title);
+  kickerEl.textContent = text(view.module.kicker);
+  kickerEl.hidden = !kickerEl.textContent;
   const navId = view.navAs ?? id;
   for (const link of navEl.querySelectorAll('.nav-item')) {
     const active = link.dataset.view === navId;
@@ -267,31 +268,12 @@ function renderRoute() {
   updateResumeBar();
 }
 
-// Colours the screen for one day of the split (top band, checks, buttons), or clears it with null.
-function setDayColor(color) {
-  appEl.classList.toggle('has-day', Boolean(color));
-  if (color) {
-    appEl.style.setProperty('--day', color.bg);
-    appEl.style.setProperty('--on-day', color.fg);
-  } else {
-    appEl.style.removeProperty('--day');
-    appEl.style.removeProperty('--on-day');
-  }
-}
-
-function workoutColor(workout) {
-  return workout.dayId && repo.getDay(workout.dayId) ? repo.colorOf(workout.dayId) : dayColor(workout.dayColor);
-}
-
 // "Workout in progress" bar on screens other than the workout and Home (which has its own button).
 function updateResumeBar() {
   const active = repo?.getActiveWorkout();
   const show = Boolean(active) && !navEl.hidden && !['workout', 'home'].includes(currentRoute().id);
   resumeEl.hidden = !show;
   if (!show) return;
-  const color = workoutColor(active);
-  resumeEl.style.setProperty('--day', color.bg);
-  resumeEl.style.setProperty('--on-day', color.fg);
   if (resumeEl.dataset.workout === `${active.id}:${active.dayName}`) return;
   resumeEl.dataset.workout = `${active.id}:${active.dayName}`;
   clear(resumeEl).append(

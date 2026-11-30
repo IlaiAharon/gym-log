@@ -1,6 +1,7 @@
 import { h, stepper, toast } from '../ui.js';
 
 export const title = 'Settings';
+export const kicker = 'Account and app';
 
 export function render(el, { repo, user, signOut, checkForUpdate, screenReport }) {
   const syncText = h('p', { class: 'row-detail' });

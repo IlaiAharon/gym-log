@@ -35,7 +35,7 @@ export function clear(el) {
 
 // Inline icons (24px, stroke = currentColor).
 const svg = (paths) =>
-  `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
 
 export const ICONS = {
   home: svg('<path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 9.5V20h13V9.5"/><path d="M10 20v-5h4v5"/>'),
@@ -52,7 +52,15 @@ export const ICONS = {
   check: svg('<path d="m5 12.5 4.5 4.5L19 7.5"/>'),
   chevron: svg('<path d="m9 6 6 6-6 6"/>'),
   back: svg('<path d="m15 6-6 6 6 6"/>'),
+  play: svg('<path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/>'),
 };
+
+// The same icons drawn as a CSS mask: their colour is a background, so phone
+// "force dark" modes leave dark icons on light buttons alone.
+export function micon(name) {
+  const url = `data:image/svg+xml,${encodeURIComponent(ICONS[name].replaceAll('currentColor', 'black'))}`;
+  return h('span', { class: 'micon', style: `--icon:url("${url}")`, 'aria-hidden': 'true' });
+}
 
 // Opens a bottom sheet. build(close) returns its content; close(value) resolves the promise.
 function openSheet(labelId, build, { fullHeight = false } = {}) {

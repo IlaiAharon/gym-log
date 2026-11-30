@@ -6,7 +6,7 @@
       name="viewport"
       content="width=device-width, initial-scale=1, interactive-widget=resizes-content"
     />
-    <meta name="theme-color" content="#1a1c1e" />
+    <meta name="theme-color" content="#0d0d10" />
     <meta name="color-scheme" content="dark only" />
     <meta name="description" content="Personal gym log that works offline." />
     <title>Gym Log</title>
@@ -18,12 +18,17 @@
   <body>
     <div class="app">
       <header class="topbar">
-        <h1 id="title" class="topbar-title" hidden></h1>
+        <div class="topbar-text">
+          <p id="kicker" class="topbar-kicker" hidden></p>
+          <h1 id="title" class="topbar-title" hidden></h1>
+        </div>
         <span id="sync" class="sync" role="status" aria-live="polite" hidden></span>
       </header>
       <main id="view" class="view"></main>
-      <div id="resume" class="banner banner-resume" hidden></div>
-      <div id="banner" class="banner" role="status" hidden></div>
+      <div class="dock">
+        <div id="resume" class="banner banner-resume" hidden></div>
+        <div id="banner" class="banner" role="status" hidden></div>
+      </div>
       <nav id="nav" class="nav" aria-label="Main" hidden></nav>
     </div>
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
