@@ -55,12 +55,6 @@ export const ICONS = {
   play: svg('<path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/>'),
 };
 
-// The same icons drawn as a CSS mask: their colour is a background, so phone
-// "force dark" modes leave dark icons on light buttons alone.
-export function micon(name) {
-  const url = `data:image/svg+xml,${encodeURIComponent(ICONS[name].replaceAll('currentColor', 'black'))}`;
-  return h('span', { class: 'micon', style: `--icon:url("${url}")`, 'aria-hidden': 'true' });
-}
 
 // Opens a bottom sheet. build(close) returns its content; close(value) resolves the promise.
 function openSheet(labelId, build, { fullHeight = false } = {}) {

@@ -49,15 +49,16 @@ export function formatDayMonth(key) {
   return parseDateKey(key).toLocaleDateString(DATE_LOCALE, { day: 'numeric', month: 'short' });
 }
 
-// ---------- Day colours (weight-plate colours, no red or green: those mean worse and better) ----------
+// ---------- Day colours (no red or green: those mean worse and better) ----------
+// Mid-tone or darker, so phone-wide dark modes don't flip them (see app.css).
 
 export const DAY_COLORS = [
-  { id: 'yellow', name: 'Yellow', bg: '#f6c431', fg: '#1d1700' },
-  { id: 'blue', name: 'Blue', bg: '#5b93ff', fg: '#06122b' },
-  { id: 'silver', name: 'Silver', bg: '#8e99a9', fg: '#15181c' },
-  { id: 'violet', name: 'Violet', bg: '#b69cff', fg: '#170d33' },
-  { id: 'orange', name: 'Orange', bg: '#ff9a4d', fg: '#241000' },
-  { id: 'teal', name: 'Teal', bg: '#3fd0c0', fg: '#03201c' },
+  { id: 'yellow', name: 'Gold', bg: '#c99a1c', fg: '#fff' },
+  { id: 'blue', name: 'Blue', bg: '#1d58d6', fg: '#fff' },
+  { id: 'silver', name: 'Slate', bg: '#6b7585', fg: '#fff' },
+  { id: 'violet', name: 'Purple', bg: '#7e22ce', fg: '#fff' },
+  { id: 'orange', name: 'Orange', bg: '#d9560f', fg: '#fff' },
+  { id: 'teal', name: 'Teal', bg: '#0f9488', fg: '#fff' },
 ];
 
 export function dayColor(id, fallbackIndex = 0) {

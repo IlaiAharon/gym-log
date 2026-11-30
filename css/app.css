@@ -1,12 +1,11 @@
-/* Gym Log: phone only, portrait, dark. "Ink and lilac".
-   Cool near-black surfaces, quiet hairline cards, one soft lilac for actions,
+/* Gym Log: phone only, portrait, dark. "Ink and violet".
+   Cool near-black surfaces, quiet hairline cards, one violet for actions,
    progress and finished sets. No imagery: the numbers are the content.
 
-   Phone-wide "force dark" modes darken light backgrounds and lighten dark text.
-   Everything here survives them: surfaces are dark, labels are light, the lilac
-   sits under the darkening threshold, and the dark labels on lilac buttons are
-   painted as a background clipped to the text (backgrounds that dark are left
-   alone), with icons on lilac drawn as masks for the same reason. */
+   Phone-wide "force dark" modes (Chrome on Android) flip the lightness of any
+   fill lighter than mid-tone and of dark text. So every coloured fill here is
+   mid-tone or darker (HSL lightness under 50%) and every label is light:
+   white on violet buttons, light text on dark surfaces. */
 
 @font-face {
   font-family: 'Barlow';
@@ -33,18 +32,18 @@
   --muted: #9a99a6;
   --faint: #6c6b77;
 
-  /* Lilac: fills (with ink labels), text and tints. */
-  --accent: #bcaefc;
-  --accent-text: #c9bdff;
-  --accent-soft: rgb(188 174 252 / 0.14);
-  --ink: #110c26;
+  /* Violet: fills (with white labels), light violet for text, tints. */
+  --accent: #5a24d4;
+  --accent-text: #c4b5fd;
+  --accent-soft: rgb(90 36 212 / 0.24);
+  --on-accent: #fff;
 
-  /* Lilac also means better; coral means worse or destructive. */
+  /* Violet also means better; coral means worse or destructive. */
   --better: var(--accent-text);
   --worse: #ff8a7a;
-  --danger: #e5484d;
-  --ok: #7ee2a8;
-  --wait: #f2c46d;
+  --danger: #c9252b;
+  --ok: #22a35a;
+  --wait: #c9961c;
 
   --font: 'Barlow', Roboto, system-ui, sans-serif;
 
@@ -108,7 +107,7 @@ input {
 }
 
 ::selection {
-  background: rgb(188 174 252 / 0.35);
+  background: rgb(90 36 212 / 0.6);
 }
 
 :focus-visible {
@@ -123,17 +122,6 @@ input {
 svg {
   display: block;
   flex: none;
-}
-
-/* Icons drawn as a mask, for use on lilac (see the note at the top). */
-.micon {
-  display: block;
-  flex: none;
-  width: 24px;
-  height: 24px;
-  background-color: currentColor;
-  -webkit-mask: var(--icon) center / contain no-repeat;
-  mask: var(--icon) center / contain no-repeat;
 }
 
 /* ---------- Shell ---------- */
@@ -365,7 +353,7 @@ body.has-footer .toast {
 
 /* ---------- Buttons ---------- */
 
-/* Primary: lilac pill with an ink label (painted as a clipped background). */
+/* Primary: violet pill with a white label. */
 .btn {
   display: inline-flex;
   align-items: center;
@@ -375,11 +363,8 @@ body.has-footer .toast {
   padding: 0 22px;
   border: 0;
   border-radius: 999px;
-  color: transparent;
-  background-color: transparent;
-  background-image: linear-gradient(var(--ink), var(--ink)), linear-gradient(var(--accent), var(--accent));
-  -webkit-background-clip: text, border-box;
-  background-clip: text, border-box;
+  background: var(--accent);
+  color: var(--on-accent);
   font-size: 1.0625rem;
   font-weight: 600;
   text-decoration: none;
@@ -389,12 +374,6 @@ body.has-footer .toast {
   transition:
     transform 0.12s ease,
     opacity 0.15s ease;
-}
-
-.btn .micon {
-  width: 20px;
-  height: 20px;
-  background-color: var(--ink);
 }
 
 .btn:active {
@@ -414,16 +393,6 @@ body.has-footer .toast {
   min-height: var(--touch);
   padding: 0 18px;
   font-size: 1rem;
-}
-
-/* Secondary styles drop the clipped label and use plain light text. */
-.btn-quiet,
-.btn-tonal,
-.btn-danger,
-.btn-danger-quiet {
-  background-image: none;
-  -webkit-background-clip: border-box;
-  background-clip: border-box;
 }
 
 .btn-quiet {
@@ -1362,10 +1331,11 @@ body.has-footer .toast {
     transform 0.15s ease;
 }
 
-.check-box .micon {
+.check-box svg {
   width: 18px;
   height: 18px;
-  background-color: var(--ink);
+  stroke-width: 3;
+  color: var(--on-accent);
   opacity: 0;
 }
 
@@ -1374,7 +1344,7 @@ body.has-footer .toast {
   background: var(--accent);
 }
 
-.check[aria-pressed='true'] .check-box .micon {
+.check[aria-pressed='true'] .check-box svg {
   opacity: 1;
 }
 

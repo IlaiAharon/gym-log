@@ -4,7 +4,7 @@
 // While a number is being typed, keypad keys (- / + / Next) sit above the keyboard.
 // The screen works on its own copy of the workout and saves it shortly after
 // each change, so typing never fights with incoming updates.
-import { h, clear, ICONS, micon, toast, confirmDialog, actionSheet, pickExercise } from '../ui.js';
+import { h, clear, ICONS, toast, confirmDialog, actionSheet, pickExercise } from '../ui.js';
 import {
   parseReps,
   parseKg,
@@ -266,7 +266,7 @@ export function render(el, { repo, navigate }) {
           }
         },
       },
-      h('span', { class: 'check-box' }, micon('check')),
+      h('span', { class: 'check-box', html: ICONS.check }),
     );
 
     return h(
