@@ -1,0 +1,496 @@
+<!doctype html>
+<!-- Phase 0 of docs/redesign-plan.md: which ways of drawing a light fill (and a dark
+     label on it) survive Chrome's "Darken websites" on Android. Open on the phone. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Force-dark test</title>
+    <script>
+      // The page-level color-scheme is part of the test, so it is set from ?root=
+      // before anything paints. The default matches the app today.
+      window.MODES = {
+        'dark-only': 'dark only',
+        dark: 'dark',
+        'light-dark': 'light dark',
+        'only-light': 'only light',
+        none: '',
+      };
+      window.MODE = new URLSearchParams(location.search).get('root') || 'dark-only';
+      if (!(MODE in MODES)) MODE = 'dark-only';
+      if (MODES[MODE]) {
+        document.write(`<meta name="color-scheme" content="${MODES[MODE]}">`);
+        document.documentElement.style.colorScheme = MODES[MODE];
+      }
+    </script>
+    <style>
+      @font-face {
+        font-family: 'Barlow';
+        src: url('../fonts/barlow-400.woff2') format('woff2');
+        font-weight: 400;
+      }
+      @font-face {
+        font-family: 'Barlow';
+        src: url('../fonts/barlow-600.woff2') format('woff2');
+        font-weight: 600;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        padding: 20px 16px 48px;
+        background: #000;
+        color: #f5f5f7;
+        font: 15px/1.4 'Barlow', Roboto, system-ui, sans-serif;
+      }
+      h1 {
+        margin: 0 0 4px;
+        font-size: 28px;
+        font-weight: 600;
+      }
+      h2 {
+        margin: 28px 0 4px;
+        font-size: 20px;
+        font-weight: 600;
+      }
+      p {
+        margin: 0 0 8px;
+      }
+      .muted {
+        color: #8e8e93;
+      }
+      .small {
+        font-size: 13px;
+      }
+      ol {
+        margin: 8px 0 0;
+        padding-left: 20px;
+        color: #8e8e93;
+      }
+      ol li {
+        margin-bottom: 4px;
+      }
+      b {
+        color: #f5f5f7;
+        font-weight: 600;
+      }
+
+      .modes {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin: 16px 0 8px;
+      }
+      .mode {
+        padding: 8px 14px;
+        border-radius: 999px;
+        background: #1e1e21;
+        color: #8e8e93;
+        font-weight: 600;
+        text-decoration: none;
+      }
+      .mode[aria-current='true'] {
+        background: #5a24d4;
+        color: #fff;
+      }
+
+      .row {
+        margin-top: 12px;
+        padding: 16px;
+        border-radius: 24px;
+        background: #151517;
+      }
+      .row-head {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin-bottom: 12px;
+      }
+      .id {
+        font-size: 22px;
+        font-weight: 600;
+        min-width: 36px;
+      }
+      .name {
+        flex: 1;
+        color: #8e8e93;
+        font-size: 13px;
+      }
+      .pass {
+        min-width: 84px;
+        min-height: 40px;
+        border: 0;
+        border-radius: 999px;
+        background: #2a2a2d;
+        color: #8e8e93;
+        font: inherit;
+        font-weight: 600;
+      }
+      .pass[aria-pressed='true'] {
+        background: #14532d;
+        color: #fff;
+      }
+
+      /* ---------- Shapes for section A ---------- */
+      .pill {
+        position: relative;
+        height: 56px;
+        border-radius: 28px;
+      }
+      .cells {
+        display: flex;
+        gap: 8px;
+        margin-top: 10px;
+      }
+      .cell {
+        position: relative;
+        width: 48px;
+        height: 30px;
+        border-radius: 15px;
+      }
+      .cell.is-off {
+        background: #272729;
+      }
+      .fill {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+      }
+
+      .t-plain .on {
+        background: #fff;
+      }
+      .t-grey .on {
+        background: #d2d2d4;
+      }
+      .t-grad .on {
+        background-image: linear-gradient(#fff, #fff);
+      }
+      .t-shadow .on {
+        box-shadow: inset 0 0 0 999px #fff;
+      }
+      .t-only-light .on {
+        color-scheme: only light;
+        background: #fff;
+      }
+      .t-invert .on {
+        background: #000;
+        filter: invert(1);
+      }
+      .t-midgrey .on {
+        background: #6b6b70;
+      }
+
+      /* ---------- Buttons for sections B and C ---------- */
+      .cta {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        width: 100%;
+        height: 56px;
+        border: 0;
+        border-radius: 28px;
+        font: inherit;
+        font-size: 17px;
+        font-weight: 600;
+      }
+      .cta svg {
+        width: 20px;
+        height: 20px;
+      }
+      .b-plain {
+        background: #fff;
+        color: #000;
+      }
+      .b-only-light {
+        color-scheme: only light;
+        background: #fff;
+        color: #000;
+      }
+      .b-invert {
+        background: #000;
+        color: #fff;
+        filter: invert(1);
+      }
+      .b-clip {
+        background-image: linear-gradient(#fff, #fff);
+      }
+      .b-clip .label {
+        background-image: linear-gradient(#000, #000);
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+      }
+      .b-clip .icon {
+        width: 20px;
+        height: 20px;
+        background-image: linear-gradient(#000, #000);
+        -webkit-mask: var(--play) center / contain no-repeat;
+        mask: var(--play) center / contain no-repeat;
+      }
+      .b-svg,
+      .b-img {
+        display: block;
+        width: 100%;
+        height: 56px;
+      }
+      .c-violet {
+        background: #5a24d4;
+        color: #fff;
+      }
+
+      .signals {
+        display: flex;
+        gap: 16px;
+        font-size: 22px;
+        font-weight: 600;
+      }
+
+      .results {
+        width: 100%;
+        min-height: 140px;
+        margin-top: 10px;
+        padding: 12px;
+        border: 0;
+        border-radius: 16px;
+        background: #1e1e21;
+        color: #f5f5f7;
+        font: 13px/1.4 ui-monospace, monospace;
+      }
+      .copy {
+        margin-top: 10px;
+        min-height: 48px;
+        padding: 0 22px;
+        border: 0;
+        border-radius: 999px;
+        background: #5a24d4;
+        color: #fff;
+        font: inherit;
+        font-weight: 600;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Force-dark test</h1>
+    <p class="muted">
+      Which ways of drawing a white button survive Chrome's <b>Darken websites</b>?
+    </p>
+    <ol>
+      <li>Open this page with Darken websites <b>off</b>. Every A and B row shows a white pill, and B rows have black text. That is what a pass looks like.</li>
+      <li>In Chrome: <b>⋮ › Settings › Theme</b>, tick <b>Darken websites</b>, then come back and reload.</li>
+      <li>Tap <b>Pass</b> on every row that still looks like step 1.</li>
+      <li>Tap each mode below and repeat. Your ticks are kept for each mode.</li>
+      <li>Tap <b>Copy results</b> at the bottom and paste them into the chat.</li>
+    </ol>
+
+    <nav class="modes" id="modes" aria-label="Page color-scheme"></nav>
+    <p class="muted small" id="info"></p>
+
+    <h2>A · Light fills</h2>
+    <p class="muted small">Pass = the pill and the light cells stay white or light grey.</p>
+    <div id="fills"></div>
+
+    <h2>B · White button, black label</h2>
+    <p class="muted small">Pass = white pill <b>and</b> black text and icon.</p>
+
+    <div class="row" data-id="B1">
+      <div class="row-head"><span class="id">B1</span><span class="name">Plain: background #fff, color #000</span></div>
+      <button class="cta b-plain" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z" fill="currentColor" /></svg>Start workout</button>
+    </div>
+
+    <div class="row" data-id="B2">
+      <div class="row-head"><span class="id">B2</span><span class="name">Plain, with color-scheme: only light on the button</span></div>
+      <button class="cta b-only-light" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z" fill="currentColor" /></svg>Start workout</button>
+    </div>
+
+    <div class="row" data-id="B3">
+      <div class="row-head"><span class="id">B3</span><span class="name">Black button with a white label, flipped by filter: invert(1)</span></div>
+      <button class="cta b-invert" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z" fill="currentColor" /></svg>Start workout</button>
+    </div>
+
+    <div class="row" data-id="B4">
+      <div class="row-head"><span class="id">B4</span><span class="name">Gradient fill, label painted as a background clipped to the text, icon as a mask</span></div>
+      <button class="cta b-clip" type="button"><span class="icon" aria-hidden="true"></span><span class="label">Start workout</span></button>
+    </div>
+
+    <div class="row" data-id="B5">
+      <div class="row-head"><span class="id">B5</span><span class="name">Whole button drawn as inline SVG</span></div>
+      <svg class="b-svg" role="img" aria-label="Start workout">
+        <rect width="100%" height="56" rx="28" fill="#fff" />
+        <text x="50%" y="34" fill="#000" text-anchor="middle" font-family="Barlow, Roboto, sans-serif" font-size="17" font-weight="600">▶  Start workout</text>
+      </svg>
+    </div>
+
+    <div class="row" data-id="B6">
+      <div class="row-head"><span class="id">B6</span><span class="name">Whole button as an &lt;img&gt; (SVG file)</span></div>
+      <img class="b-img" data-button alt="Start workout" />
+    </div>
+
+    <h2>C · Fallback (Path B)</h2>
+    <p class="muted small">These should survive already. They preview the fallback if nothing above passes.</p>
+
+    <div class="row" data-id="C1">
+      <div class="row-head"><span class="id">C1</span><span class="name">Violet button, white label (the app today)</span></div>
+      <button class="cta c-violet" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z" fill="currentColor" /></svg>Start workout</button>
+    </div>
+
+    <div class="row" data-id="C2">
+      <div class="row-head"><span class="id">C2</span><span class="name">Mid-grey #6b6b70 fills (under 50% lightness)</span></div>
+      <div class="t-midgrey" data-shapes></div>
+    </div>
+
+    <div class="row" data-id="C3">
+      <div class="row-head"><span class="id">C3</span><span class="name">Signal and muted text on a card</span></div>
+      <div class="signals"><span style="color: #30d158">+12%</span><span style="color: #ff8a7a">−3%</span><span style="color: #8e8e93">goal 3/wk</span></div>
+    </div>
+
+    <h2>Results</h2>
+    <button class="copy" id="copy" type="button">Copy results</button>
+    <textarea class="results" id="results" readonly aria-label="Results"></textarea>
+
+    <script>
+      const PLAY = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M7 4.5v15l12-7.5z'/></svg>";
+      document.documentElement.style.setProperty('--play', `url("data:image/svg+xml,${encodeURIComponent(PLAY)}")`);
+
+      const svgUri = (svg) => `data:image/svg+xml,${encodeURIComponent(svg)}`;
+      const rectSvg = (w, h, r) =>
+        `<svg xmlns='http://www.w3.org/2000/svg' width='${w}' height='${h}' viewBox='0 0 ${w} ${h}'><rect width='${w}' height='${h}' rx='${r}' fill='#fff'/></svg>`;
+
+      // ---------- Section A rows ----------
+      const FILLS = [
+        ['A1', 't-plain', 'Plain background #fff'],
+        ['A2', 't-grey', 'Plain background #d2d2d4 (the reference grey)'],
+        ['A3', 't-grad', 'background-image: linear-gradient(#fff, #fff)'],
+        ['A4', 't-svg', 'Inline SVG <rect fill="#fff">'],
+        ['A5', 't-img', '<img> of a white SVG'],
+        ['A6', 't-shadow', 'box-shadow: inset 0 0 0 999px #fff'],
+        ['A7', 't-only-light', 'Plain #fff, with color-scheme: only light on the shape'],
+        ['A8', 't-invert', 'Black fill flipped by filter: invert(1)'],
+      ];
+
+      const fills = document.getElementById('fills');
+      for (const [id, cls, name] of FILLS) {
+        const row = document.createElement('div');
+        row.className = 'row';
+        row.dataset.id = id;
+        row.innerHTML = `<div class="row-head"><span class="id">${id}</span><span class="name"></span></div><div class="${cls}" data-shapes></div>`;
+        row.querySelector('.name').textContent = name;
+        fills.append(row);
+      }
+
+      // A pill plus five cells (on, off, on, on, off) like the 30-day grid.
+      for (const box of document.querySelectorAll('[data-shapes]')) {
+        box.innerHTML =
+          '<div class="pill on"></div><div class="cells">' +
+          ['on', 'is-off', 'on', 'on', 'is-off'].map((c) => `<div class="cell ${c}"></div>`).join('') +
+          '</div>';
+      }
+
+      // Inline SVG stretches with its box; rx is in px, so corners stay round.
+      for (const el of document.querySelectorAll('.t-svg .on')) {
+        const r = el.classList.contains('pill') ? 28 : 15;
+        el.innerHTML = `<svg class="fill" aria-hidden="true"><rect width="100%" height="100%" rx="${r}" fill="#fff"/></svg>`;
+      }
+
+      // <img> fills are SVG files drawn at the shape's real size, redrawn when it changes.
+      const drawImg = (el) => {
+        const w = Math.round(el.getBoundingClientRect().width);
+        if (!w || el.dataset.w === String(w)) return;
+        el.dataset.w = w;
+        if (el.matches('[data-button]')) {
+          el.src = svgUri(
+            `<svg xmlns='http://www.w3.org/2000/svg' width='${w}' height='56' viewBox='0 0 ${w} 56'>` +
+              `<rect width='${w}' height='56' rx='28' fill='#fff'/>` +
+              `<text x='50%' y='34' fill='#000' text-anchor='middle' font-family='Roboto, Arial, sans-serif' font-size='17' font-weight='600'>▶  Start workout</text></svg>`,
+          );
+        } else {
+          const h = Math.round(el.getBoundingClientRect().height);
+          el.innerHTML = `<img class="fill" alt="" src="${svgUri(rectSvg(w, h, h / 2))}">`;
+        }
+      };
+      const imgs = [...document.querySelectorAll('.t-img .on, [data-button]')];
+      imgs.forEach(drawImg);
+      const watch = new ResizeObserver((entries) => entries.forEach((e) => drawImg(e.target)));
+      imgs.forEach((el) => watch.observe(el));
+
+      // ---------- Modes ----------
+      const modes = document.getElementById('modes');
+      for (const [key, value] of Object.entries(MODES)) {
+        const a = document.createElement('a');
+        a.className = 'mode';
+        a.href = `?root=${key}`;
+        a.textContent = value || 'no color-scheme';
+        if (key === 'dark-only') a.textContent += ' (app now)';
+        a.setAttribute('aria-current', String(key === MODE));
+        modes.append(a);
+      }
+
+      const prefersDark = matchMedia('(prefers-color-scheme: dark)').matches;
+      document.getElementById('info').textContent =
+        `prefers-color-scheme: ${prefersDark ? 'dark' : 'light'} · ${navigator.userAgent}`;
+
+      // ---------- Pass toggles, kept per mode ----------
+      const KEY = 'gymlog-force-dark-results';
+      const load = () => JSON.parse(localStorage.getItem(KEY) || '{}');
+      const results = load();
+      const passed = new Set(results[MODE] || []);
+
+      for (const row of document.querySelectorAll('.row')) {
+        const id = row.dataset.id;
+        const btn = document.createElement('button');
+        btn.className = 'pass';
+        btn.type = 'button';
+        const paint = () => {
+          const on = passed.has(id);
+          btn.setAttribute('aria-pressed', String(on));
+          btn.textContent = on ? '✓ Pass' : 'Pass?';
+        };
+        btn.onclick = () => {
+          passed.has(id) ? passed.delete(id) : passed.add(id);
+          paint();
+          save();
+        };
+        paint();
+        row.querySelector('.row-head').append(btn);
+      }
+
+      const ORDER = [...document.querySelectorAll('.row')].map((r) => r.dataset.id);
+      const box = document.getElementById('results');
+
+      function summary() {
+        const all = load();
+        const lines = ['Force-dark test results', `Browser: ${navigator.userAgent}`, `prefers-color-scheme: ${prefersDark ? 'dark' : 'light'}`];
+        for (const [key, value] of Object.entries(MODES)) {
+          if (!all[key]) continue;
+          const ids = ORDER.filter((id) => all[key].includes(id));
+          lines.push(`${value || 'no color-scheme'}: ${ids.length ? ids.join(', ') : 'none passed'}`);
+        }
+        return lines.join('\n');
+      }
+
+      function save() {
+        const all = load();
+        all[MODE] = [...passed];
+        localStorage.setItem(KEY, JSON.stringify(all));
+        box.value = summary();
+      }
+
+      if (!results[MODE]) save();
+      box.value = summary();
+
+      document.getElementById('copy').onclick = async (e) => {
+        try {
+          await navigator.clipboard.writeText(box.value);
+          e.target.textContent = 'Copied';
+        } catch {
+          box.select();
+          e.target.textContent = 'Selected, now copy';
+        }
+      };
+    </script>
+  </body>
+</html>
