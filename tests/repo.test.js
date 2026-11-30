@@ -41,6 +41,31 @@ import {
   validUsername,
   mostTrainedExercise,
 } from '../js/stats.js';
+import {
+  suggestTargets,
+  dayTargets,
+  ingredientText,
+  formatQuantity,
+  formatSigned,
+  describeDays,
+  parseTime,
+  alertTimes,
+  nextAlert,
+  recentAlert,
+  weightSeries,
+  weightTrend,
+  weightChange,
+  goalSummary,
+  foodDay,
+  sumTotals,
+  recentFoods,
+  alertsCalendar,
+  mealForTime,
+} from '../js/nutrition.js';
+import { RECIPES, CATEGORIES, getRecipe, findRecipes, isHighProtein } from '../js/recipes/index.js';
+import { STARTER_PLAN } from '../js/views/alerts.js';
+import { pushAlertDocs, createPush } from '../js/push.js';
+import { nextOccurrence, alertPayload, zonedParts } from '../functions/schedule.js';
 
 const results = [];
 async function test(name, fn) {
@@ -512,6 +537,314 @@ await test('public profile is a summary with no workout details', () => {
 
 await test('validUsername', () => {
   assertEqual(['Lifter_1', '@gym', ' ab ', 'a-b', 'x'.repeat(21), 'ok_name'].map(validUsername), ['lifter_1', 'gym', null, null, null, 'ok_name']);
+});
+
+// ---------- Food: targets ----------
+
+await test('suggestTargets: Mifflin-St Jeor with activity, rounded', () => {
+  const t = suggestTargets({ sex: 'male', kg: 80, cm: 180, age: 30, activity: 'moderate', aim: 'maintain' });
+  assertEqual(t, { maintenance: 2760, calories: 2750, protein: 145, carbs: 375, fat: 75, floored: false });
+  const cut = suggestTargets({ sex: 'male', kg: 80, cm: 180, age: 30, activity: 'moderate', aim: 'lose' });
+  assertEqual([cut.calories, cut.protein], [2250, 160], 'deficit and more protein while losing');
+});
+
+await test('suggestTargets: never below the safe minimum, and null when incomplete', () => {
+  const t = suggestTargets({ sex: 'female', kg: 45, cm: 150, age: 60, activity: 'low', aim: 'lose' });
+  assertEqual([t.calories, t.floored], [1200, true]);
+  assertEqual(suggestTargets({ sex: 'male', kg: 80, cm: null, age: 30 }), null);
+});
+
+await test('dayTargets fills empty macros from calories', () => {
+  assertEqual(dayTargets({ calories: null }), null);
+  assertEqual(dayTargets({ calories: 2000, protein: 150, carbs: null, fat: null }, 80), { calories: 2000, protein: 150, carbs: 225, fat: 55 });
+  assertEqual(dayTargets({ calories: 2000, protein: null, carbs: null, fat: null }, 80).protein, 145, 'protein from body weight');
+});
+
+// ---------- Food: formatting and recipes ----------
+
+await test('ingredientText scales and rounds to something measurable', () => {
+  assertEqual(ingredientText([50, 'g', 'rolled oats']), { amount: '50 g', name: 'rolled oats' });
+  assertEqual(ingredientText([175, 'g', 'rice']), { amount: '175 g', name: 'rice' }, 'unscaled stays exact');
+  assertEqual(ingredientText([50, 'g', 'oats'], 1.5), { amount: '75 g', name: 'oats' });
+  assertEqual(ingredientText([2, '', 'egg|eggs'], 0.5), { amount: '1', name: 'egg' });
+  assertEqual(ingredientText([2, '', 'egg|eggs'], 1.5), { amount: '3', name: 'eggs' });
+  assertEqual(ingredientText([0.5, '', 'avocado|avocados']), { amount: '½', name: 'avocado' });
+  assertEqual(ingredientText([1, 'tbsp', 'olive oil'], 1.5), { amount: '1½ tbsp', name: 'olive oil' });
+  assertEqual(ingredientText([null, '', 'Salt and pepper']), { amount: '', name: 'Salt and pepper' });
+  assertEqual([formatQuantity(0.1), formatQuantity(2.75), formatSigned(-1.25), formatSigned(0.04), formatSigned(0.4)], ['¼', '2¾', '−1.3', '0.0', '+0.4']);
+});
+
+await test('recipe library: unique ids, complete and consistent', () => {
+  assertEqual(RECIPES.length >= 60, true, 'plenty of recipes');
+  assertEqual(new Set(RECIPES.map((r) => r.id)).size, RECIPES.length, 'unique ids');
+  for (const c of CATEGORIES) assertEqual(RECIPES.filter((r) => r.category === c.id).length >= 10, true, `10+ in ${c.id}`);
+  for (const r of RECIPES) {
+    const label = r.id;
+    assertEqual(typeof r.name === 'string' && r.name.length > 3 && typeof r.intro === 'string', true, `${label} text`);
+    assertEqual(r.minutes > 0 && r.servings >= 1, true, `${label} time and servings`);
+    assertEqual(r.steps.length >= 3 && r.ingredients.length >= 2, true, `${label} steps and ingredients`);
+    for (const ing of r.ingredients) {
+      const ok = ing.length === 3 && (ing[0] === null || ing[0] > 0) && ['', 'g', 'ml', 'tbsp', 'tsp'].includes(ing[1]) && typeof ing[2] === 'string';
+      assertEqual(ok, true, `${label} ingredient ${JSON.stringify(ing)}`);
+    }
+    const fromMacros = r.protein * 4 + r.carbs * 4 + r.fat * 9;
+    assertEqual(Math.abs(fromMacros - r.kcal) / r.kcal <= 0.12, true, `${label} kcal ${r.kcal} vs macros ${fromMacros}`);
+  }
+  for (const item of STARTER_PLAN) assertEqual(Boolean(getRecipe(item.recipeId)), true, `starter plan ${item.recipeId}`);
+});
+
+await test('findRecipes: words, category and filters combine', () => {
+  const salmon = findRecipes({ text: 'salmon' }).map((r) => r.id);
+  assertEqual(salmon.includes('honey-garlic-salmon') && salmon.includes('smoked-salmon-bagel'), true);
+  assertEqual(findRecipes({ text: 'salmon', category: 'dinner' }).every((r) => r.category === 'dinner'), true);
+  const vegan = findRecipes({ filters: ['vegan'] });
+  assertEqual(vegan.length > 5 && vegan.every((r) => r.tags.includes('vegan')), true);
+  assertEqual(findRecipes({ filters: ['vegetarian'] }).length > vegan.length, true, 'vegetarian includes vegan');
+  assertEqual(findRecipes({ filters: ['saved'], favorites: { 'shakshuka': 1 } }).map((r) => r.id), ['shakshuka']);
+  assertEqual(findRecipes({ filters: ['protein'] }).every(isHighProtein), true);
+  assertEqual(findRecipes({ text: 'chickpeas tahini' }).map((r) => r.id), ['homemade-hummus']);
+});
+
+// ---------- Food: log and weight ----------
+
+await test('foodDay, sumTotals and recentFoods', () => {
+  const months = {
+    '2026-11': {
+      food: {
+        '2026-11-29': { a: { name: 'Oats', meal: 'breakfast', kcal: 400, protein: 20, carbs: 60, fat: 8, servings: 1, at: 1 } },
+        '2026-11-30': {
+          b: { name: 'Shake', meal: 'snack', kcal: 300, protein: 30, carbs: 20, fat: 5, servings: 2, at: 5 },
+          c: { name: 'oats', meal: 'breakfast', kcal: 410, protein: 21, carbs: 61, fat: 8, servings: 1, at: 2 },
+        },
+      },
+    },
+  };
+  assertEqual(foodDay(months, '2026-11-30').map((e) => e.id), ['c', 'b'], 'in the order added');
+  assertEqual(sumTotals(foodDay(months, '2026-11-30')), { kcal: 1010, protein: 81, carbs: 101, fat: 18 }, 'servings multiply');
+  assertEqual(foodDay(months, '2026-10-01'), []);
+  assertEqual(recentFoods(months, '2026-11-30').map((f) => [f.name, f.kcal]), [['Shake', 300], ['oats', 410]], 'newest first, one per name');
+});
+
+await test('weightTrend, weightChange and goalSummary', () => {
+  const months = { '2026-11': { weights: { '2026-11-02': 84, '2026-11-09': 83.5, '2026-11-16': 83, '2026-11-23': 82.5, '2026-11-30': 82 } } };
+  const series = weightSeries(months);
+  assertEqual(series.map((p) => p.kg), [84, 83.5, 83, 82.5, 82]);
+  assertEqual(weightTrend(series, '2026-11-30'), -0.5, 'half a kilo a week');
+  assertEqual(weightTrend(series.slice(-2), '2026-11-30'), null, 'too few weigh-ins');
+  assertEqual(weightChange(series, '2026-11-30', 14), { kg: -1, since: '2026-11-16' });
+  const goal = goalSummary({ current: 82, goal: 78, start: 84, goalDate: '2027-01-25', trend: -0.5, todayKey: '2026-11-30' });
+  assertEqual([goal.toGo, goal.reached, Math.round(goal.progress * 100), goal.eta, goal.perWeekNeeded], [-4, false, 33, '2027-01-25', -0.5]);
+  assertEqual(goalSummary({ current: 77.8, goal: 78, start: 84, trend: -0.5, todayKey: '2026-11-30' }).reached, true);
+  assertEqual(goalSummary({ current: 82, goal: 78, start: 84, trend: 0.3, todayKey: '2026-11-30' }).eta, null, 'no date while moving away');
+});
+
+// ---------- Food: alerts ----------
+
+await test('alert times: days, on/off, next and recent', () => {
+  const reminders = [
+    { id: 'a', time: '08:00', days: [0, 1, 2, 3, 4, 5, 6], on: true },
+    { id: 'b', time: '13:30', days: [1], on: true }, // Mondays only
+    { id: 'c', time: '12:00', days: [0, 1, 2, 3, 4, 5, 6], on: false },
+  ];
+  const monday = new Date(2026, 10, 30, 8, 30); // Monday 30 Nov 2026, 08:30
+  assertEqual(nextAlert(reminders, monday).reminder.id, 'b');
+  assertEqual(nextAlert(reminders, new Date(2026, 10, 30, 14, 0)).at.getDate(), 1, 'tomorrow 08:00');
+  assertEqual(recentAlert(reminders, monday, 60).reminder.id, 'a');
+  assertEqual(recentAlert(reminders, monday, 20), null);
+  const day = alertTimes(reminders, new Date(2026, 10, 30, 0, 0), new Date(2026, 10, 30, 23, 59)).map((x) => x.reminder.id);
+  assertEqual(day, ['a', 'b'], 'off alerts never go off');
+  assertEqual(alertTimes(reminders, new Date(2026, 10, 30, 8, 0), new Date(2026, 10, 30, 9, 0)).length, 0, 'start is exclusive');
+  assertEqual([parseTime('8:05'), parseTime('24:00'), parseTime('x')], [485, null, null]);
+  assertEqual([describeDays([0, 1, 2, 3, 4, 5, 6]), describeDays([0, 1, 2, 3, 4]), describeDays([1, 3, 5]), describeDays([5, 6])], ['Every day', 'Sun–Thu', 'Mon, Wed, Fri', 'Fri, Sat']);
+  assertEqual([mealForTime(new Date(2026, 0, 1, 7)), mealForTime(new Date(2026, 0, 1, 13)), mealForTime(new Date(2026, 0, 1, 19)), mealForTime(new Date(2026, 0, 1, 16, 30))], ['breakfast', 'lunch', 'dinner', 'snack']);
+});
+
+await test('alertsCalendar writes repeating events with an alarm', () => {
+  const reminders = [
+    { id: 'a', time: '08:00', days: [0, 1, 2, 3, 4, 5, 6], on: true },
+    { id: 'b', time: '13:30', days: [3, 1], on: true },
+    { id: 'c', time: '12:00', days: [1], on: false },
+  ];
+  const describe = (r) => ({ title: `Time to eat; ${r.id}`, body: 'A long description, '.repeat(6) });
+  const ics = alertsCalendar(reminders, describe, new Date(2026, 10, 30, 9, 0));
+  assertEqual(ics.includes('\r\n') && ics.endsWith('END:VCALENDAR\r\n'), true, 'CRLF line endings');
+  assertEqual((ics.match(/BEGIN:VEVENT/g) ?? []).length, 2, 'off alerts left out');
+  assertEqual(ics.includes('RRULE:FREQ=DAILY') && ics.includes('RRULE:FREQ=WEEKLY;BYDAY=MO,WE'), true);
+  assertEqual(ics.includes('DTSTART:20261130T080000') && ics.includes('DTSTART:20261130T133000'), true, 'starts on a repeat day');
+  assertEqual(ics.includes('SUMMARY:Time to eat\\; a'), true, 'text escaped');
+  assertEqual(ics.split('\r\n').every((line) => new TextEncoder().encode(line).length <= 75), true, 'long lines folded');
+  assertEqual(ics.includes('TRIGGER:PT0M'), true);
+});
+
+// ---------- Food: repo ----------
+
+await test('repo: food log add, update, delete', () => {
+  const store = createMemoryStore();
+  const repo = createRepo(store);
+  const id = repo.addFood('2026-11-30', { name: '  Protein   oats ', meal: 'breakfast', kcal: 510, protein: 46, carbs: 56, fat: 11, recipeId: 'protein-overnight-oats' });
+  assertEqual(repo.getFoodDay('2026-11-30').map((e) => [e.id, e.name, e.servings]), [[id, 'Protein oats', 1]]);
+  assertEqual(store.snapshot().months['2026-11'].food['2026-11-30'][id].kcal, 510, 'saved to the month');
+  repo.updateFood('2026-11-30', id, { servings: 1.5, meal: 'snack' });
+  const [entry] = repo.getFoodDay('2026-11-30');
+  assertEqual([entry.servings, entry.meal, entry.recipeId], [1.5, 'snack', 'protein-overnight-oats']);
+  assertEqual(repo.recentFoods(30, '2026-11-30').map((f) => f.name), ['Protein oats']);
+  repo.deleteFood('2026-11-30', id);
+  assertEqual(repo.getFoodDay('2026-11-30'), []);
+  assertEqual(store.snapshot().months['2026-11'].food['2026-11-30'], {}, 'removed from the store');
+  assertEqual(repo.addFood('not-a-date', { name: 'x', kcal: 1 }), null);
+});
+
+await test('repo: weights, goal and targets', () => {
+  const store = createMemoryStore();
+  const repo = createRepo(store);
+  assertEqual(repo.setWeight('2026-11-01', 5), null, 'out of range');
+  repo.setWeight('2026-11-01', 84.04);
+  repo.setWeight('2026-12-01', 82);
+  assertEqual(repo.getWeights(), [{ date: '2026-11-01', kg: 84 }, { date: '2026-12-01', kg: 82 }]);
+  assertEqual(repo.setWeightGoal(78, '2027-03-01'), true);
+  assertEqual([repo.getNutrition().goalWeight, repo.getNutrition().startWeight, repo.getNutrition().goalDate], [78, 82, '2027-03-01']);
+  repo.deleteWeight('2026-12-01');
+  assertEqual(repo.latestWeight(), { date: '2026-11-01', kg: 84 });
+  assertEqual(repo.getTargets(), null, 'no calorie goal yet');
+  repo.setNutrition({ calories: 2400, protein: 180, carbs: '', fat: null });
+  assertEqual(repo.getTargets(), { calories: 2400, protein: 180, carbs: 275, fat: 65 });
+  assertEqual(store.snapshot().profile.nutrition.calories, 2400);
+  repo.clearWeightGoal();
+  assertEqual(repo.getNutrition().goalWeight, null);
+});
+
+await test('repo: meal alerts and saved recipes', () => {
+  const store = createMemoryStore();
+  const repo = createRepo(store);
+  const late = repo.saveReminder({ time: '20:00', what: 'Dinner', meal: 'dinner', days: [1, 1, 9, 3] });
+  const early = repo.saveReminder({ time: '7:30', what: '', recipeId: 'protein-overnight-oats', meal: 'nope' });
+  assertEqual(repo.saveReminder({ time: '25:00' }), null, 'bad time refused');
+  const list = repo.getReminders();
+  assertEqual(list.map((r) => [r.id, r.time, r.meal, r.days.length, r.on]), [[early, '07:30', 'snack', 7, true], [late, '20:00', 'dinner', 2, true]]);
+  repo.setReminderOn(late, false);
+  assertEqual(repo.getReminders()[1].on, false);
+  repo.saveReminder({ ...repo.getReminders()[1], time: '19:45' });
+  assertEqual(repo.getReminders()[1].time, '19:45', 'edited in place');
+  repo.deleteReminder(early);
+  assertEqual(repo.getReminders().map((r) => r.id), [late]);
+  assertEqual(Object.keys(store.snapshot().profile.reminders), [late], 'deleted from the store');
+  assertEqual(repo.toggleFavorite('shakshuka'), true);
+  assertEqual(repo.isFavorite('shakshuka'), true);
+  assertEqual(repo.toggleFavorite('shakshuka'), false);
+  assertEqual(store.snapshot().profile.favoriteRecipes, {});
+});
+
+// ---------- Push: server schedule (functions/schedule.js) ----------
+
+await test('server: next alert time in the owner’s time zone, across daylight saving', () => {
+  const daily = { time: '08:00', days: [0, 1, 2, 3, 4, 5, 6], timeZone: 'Asia/Jerusalem' };
+  const at = (iso) => nextOccurrence(daily, new Date(iso))?.toISOString();
+  assertEqual(at('2026-11-30T05:00:00Z'), '2026-11-30T06:00:00.000Z', 'winter, UTC+2');
+  assertEqual(at('2026-11-30T06:00:00Z'), '2026-12-01T06:00:00.000Z', 'strictly after: tomorrow');
+  assertEqual(at('2026-07-01T04:00:00Z'), '2026-07-01T05:00:00.000Z', 'summer, UTC+3');
+  assertEqual(at('2026-10-24T06:00:00Z'), '2026-10-25T06:00:00.000Z', 'the morning clocks go back');
+  const mondays = { time: '07:30', days: [1], timeZone: 'America/New_York' };
+  assertEqual(nextOccurrence(mondays, new Date('2026-11-30T15:00:00Z')).toISOString(), '2026-12-07T12:30:00.000Z', 'next Monday');
+  assertEqual(nextOccurrence({ ...daily, timeZone: 'Nowhere/City' }, new Date('2026-11-30T09:00:00Z')).toISOString(), '2026-12-01T08:00:00.000Z', 'bad zone: UTC');
+  assertEqual([nextOccurrence({ ...daily, days: [] }), nextOccurrence({ ...daily, time: '8am' })], [null, null], 'one-off or broken: never again');
+  assertEqual(zonedParts(new Date('2026-11-30T22:30:00Z'), 'Asia/Jerusalem').day, 1, 'local date can differ from UTC');
+});
+
+await test('server: push message is cleaned before sending', () => {
+  assertEqual(alertPayload('abc', { title: 'Time to eat: Shakshuka', body: 'Breakfast', hash: '#/recipe/shakshuka' }), {
+    title: 'Time to eat: Shakshuka',
+    body: 'Breakfast',
+    hash: '#/recipe/shakshuka',
+    tag: 'meal-abc',
+  });
+  const odd = alertPayload('x', { title: 'x'.repeat(500), body: 42, hash: 'javascript:alert(1)' });
+  assertEqual([odd.title.length, odd.body, odd.hash], [120, '', '#/food']);
+  assertEqual(alertPayload('y', {}).title, 'Time to eat');
+});
+
+// ---------- Push: the app's copy of alerts for the server (js/push.js) ----------
+
+const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+// Like push-store.js, with snapshots arriving after the write, as Firestore's do.
+function fakePushStore(initial = {}) {
+  const data = { devices: {}, alerts: {}, ...structuredClone(initial) };
+  const watchers = { devices: new Set(), alerts: new Set() };
+  const notify = (kind) => setTimeout(() => watchers[kind].forEach((fn) => fn(structuredClone(data[kind]))));
+  const writes = [];
+  const watcher = (kind) => (fn) => {
+    watchers[kind].add(fn);
+    notify(kind);
+    return () => watchers[kind].delete(fn);
+  };
+  return {
+    data,
+    writes,
+    notify,
+    watchDevices: watcher('devices'),
+    watchAlerts: watcher('alerts'),
+    async saveDevice(id, value) { data.devices[id] = value; writes.push(`device ${id}`); notify('devices'); },
+    async deleteDevice(id) { delete data.devices[id]; writes.push(`-device ${id}`); notify('devices'); },
+    async saveAlert(id, value) { data.alerts[id] = value; writes.push(`alert ${id}`); notify('alerts'); },
+    async deleteAlert(id) { delete data.alerts[id]; writes.push(`-alert ${id}`); notify('alerts'); },
+  };
+}
+
+await test('pushAlertDocs: only alerts that are on, with their next time and text', () => {
+  const reminders = [
+    { id: 'a', time: '08:00', days: [3, 1], on: true, what: '', recipeId: 'shakshuka', meal: 'breakfast' },
+    { id: 'b', time: '12:00', days: [0, 1, 2, 3, 4, 5, 6], on: false, what: 'Lunch', meal: 'lunch' },
+  ];
+  const docs = pushAlertDocs(reminders, { timeZone: 'Asia/Jerusalem', now: new Date(2026, 10, 30, 9, 0) });
+  assertEqual(Object.keys(docs), ['a']);
+  assertEqual([docs.a.days, docs.a.timeZone, docs.a.title, docs.a.hash], [[1, 3], 'Asia/Jerusalem', 'Time to eat: Shakshuka', '#/recipe/shakshuka']);
+  assertEqual(docs.a.nextAt.getTime(), new Date(2026, 11, 2, 8, 0).getTime(), 'next Wednesday 08:00');
+});
+
+await test('push sync: copies alerts for the server only while a phone is signed up', async () => {
+  const store = createMemoryStore({
+    profile: {
+      reminders: {
+        a: { time: '08:00', days: [0, 1, 2, 3, 4, 5, 6], on: true, what: 'Oats', recipeId: null, meal: 'breakfast' },
+        b: { time: '20:00', days: [0, 1, 2, 3, 4, 5, 6], on: false, what: 'Dinner', recipeId: null, meal: 'dinner' },
+      },
+    },
+  });
+  const repo = createRepo(store);
+  const old = { time: '09:00', days: [1], timeZone: 'UTC', title: 'Old', body: '', hash: '#/food', nextAt: new Date() };
+  const oneOff = { ...old, days: [], title: 'Test alert' };
+  const pushStore = fakePushStore({ alerts: { gone: old, 'test-1': oneOff } });
+  const push = createPush({ store: pushStore, repo, getSubscription: async () => null, timeZone: () => 'Asia/Jerusalem' });
+  await tick();
+  await tick();
+  assertEqual(Object.keys(pushStore.data.alerts), ['test-1'], 'no phone: copies removed, one-off test left for the server');
+  assertEqual(push.status(), 'unconfigured', 'no public key in firebase-config.js yet');
+
+  pushStore.data.devices.d1 = { endpoint: 'https://push.example/1', keys: {} };
+  pushStore.notify('devices');
+  await tick();
+  await tick();
+  assertEqual(Object.keys(pushStore.data.alerts).sort(), ['a', 'test-1'], 'a phone signed up: alerts that are on are copied');
+  assertEqual([pushStore.data.alerts.a.title, pushStore.data.alerts.a.timeZone], ['Time to eat: Oats', 'Asia/Jerusalem']);
+
+  const before = pushStore.writes.length;
+  pushStore.data.alerts.a = { ...pushStore.data.alerts.a, nextAt: new Date(Date.now() + 86400e3) }; // the server moved it on
+  pushStore.notify('alerts');
+  await tick();
+  push.sync();
+  await tick();
+  assertEqual(pushStore.writes.length, before, 'nothing rewritten when only nextAt changed');
+
+  repo.saveReminder({ ...repo.getReminders().find((r) => r.id === 'a'), time: '07:15' });
+  push.sync();
+  await tick();
+  assertEqual(pushStore.data.alerts.a.time, '07:15', 'edited alert copied again');
+
+  repo.setReminderOn('a', false);
+  push.sync();
+  await tick();
+  assertEqual(Object.keys(pushStore.data.alerts), ['test-1'], 'turned off: copy removed');
+  push.stop();
 });
 
 // ---------- Report ----------

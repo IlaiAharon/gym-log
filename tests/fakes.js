@@ -173,3 +173,43 @@ export function createSocialStore() {
     },
   };
 }
+
+// ---------- Push (stand-in for js/push-store.js) ----------
+// Kept in localStorage. window.testPush lets tests act as the server.
+const PUSH_KEY = 'gymlog-test-push';
+
+export function createPushStore() {
+  const db = JSON.parse(localStorage.getItem(PUSH_KEY) || 'null') ?? { devices: {}, alerts: {} };
+  const watchers = new Set();
+  const save = () => {
+    localStorage.setItem(PUSH_KEY, JSON.stringify(db));
+    watchers.forEach((w) => w());
+  };
+  const watch = (read, onData) => {
+    const run = () => onData(structuredClone(read()));
+    watchers.add(run);
+    setTimeout(run);
+    return () => watchers.delete(run);
+  };
+  window.testPush = { db, save };
+  return {
+    watchDevices: (onData) => watch(() => db.devices, onData),
+    watchAlerts: (onData) => watch(() => db.alerts, onData),
+    async saveDevice(id, data) {
+      db.devices[id] = structuredClone(data);
+      save();
+    },
+    async deleteDevice(id) {
+      delete db.devices[id];
+      save();
+    },
+    async saveAlert(id, data) {
+      db.alerts[id] = structuredClone(data);
+      save();
+    },
+    async deleteAlert(id) {
+      delete db.alerts[id];
+      save();
+    },
+  };
+}

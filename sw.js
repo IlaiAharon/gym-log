@@ -1,7 +1,7 @@
 // Service worker: makes the app open offline and delivers updates.
 // To ship an update, change VERSION. Phones download the new files in the
 // background and show an "Update now" bar.
-const VERSION = 'v9';
+const VERSION = 'v11';
 const CACHE = `gym-log-${VERSION}`;
 const SDK = 'https://www.gstatic.com/firebasejs/13.4.0/'; // keep in sync with js/firebase.js
 
@@ -21,11 +21,28 @@ const FILES = [
   './js/charts.js',
   './js/social.js',
   './js/social-store.js',
+  './js/nutrition.js',
+  './js/reminders.js',
+  './js/push.js',
+  './js/push-store.js',
+  './js/recipes/index.js',
+  './js/recipes/breakfast.js',
+  './js/recipes/lunch.js',
+  './js/recipes/dinner.js',
+  './js/recipes/shakes.js',
+  './js/recipes/snacks.js',
+  './js/recipes/sweets.js',
   './js/views/home.js',
   './js/views/split.js',
   './js/views/workout.js',
   './js/views/settings.js',
   './js/views/profile.js',
+  './js/views/food.js',
+  './js/views/food-ui.js',
+  './js/views/goals.js',
+  './js/views/recipes.js',
+  './js/views/weight.js',
+  './js/views/alerts.js',
   './fonts/barlow-400.woff2',
   './fonts/barlow-600.woff2',
   './icons/icon-192.png',
@@ -55,6 +72,45 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('message', (event) => {
   if (event.data?.type === 'skipWaiting') self.skipWaiting();
+});
+
+// A meal alert pushed by the server (functions/index.js), which works while the
+// app is closed. The message is { title, body, hash, tag }.
+self.addEventListener('push', (event) => {
+  let message = {};
+  try {
+    message = event.data?.json() ?? {};
+  } catch {
+    message = { body: event.data?.text() ?? '' };
+  }
+  event.waitUntil(
+    self.registration.showNotification(message.title || 'Time to eat', {
+      body: message.body || '',
+      tag: message.tag || 'meal-alert',
+      renotify: true,
+      icon: new URL('icons/icon-192.png', self.registration.scope).href,
+      data: { hash: typeof message.hash === 'string' && message.hash.startsWith('#/') ? message.hash : '#/food' },
+    }),
+  );
+});
+
+// Tapping a meal alert: bring the app forward on the alert's screen (a recipe
+// or the food log), or open it there if it isn't running.
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const hash = event.notification.data?.hash || '#/food';
+  event.waitUntil(
+    (async () => {
+      const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      const open = windows.find((w) => w.url.startsWith(self.registration.scope));
+      if (open) {
+        await open.focus();
+        open.postMessage({ type: 'open', hash });
+        return;
+      }
+      await self.clients.openWindow(new URL(hash, self.registration.scope).href);
+    })(),
+  );
 });
 
 self.addEventListener('fetch', (event) => {

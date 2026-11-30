@@ -11,3 +11,8 @@ export const firebaseConfig = {
   messagingSenderId: '882036415069',
   appId: '1:882036415069:web:63fcb00c2cc856ba5f4bb4',
 };
+
+// Public key for meal alerts while the app is closed (Web Push). Public, not a
+// secret: the matching private key stays on the server. Until this is filled in,
+// the Alerts screen doesn't offer them. Setup: docs/push-setup.md.
+export const vapidPublicKey = 'YOUR_VAPID_PUBLIC_KEY';

@@ -5,15 +5,28 @@ import * as split from './views/split.js';
 import * as workout from './views/workout.js';
 import * as settings from './views/settings.js';
 import * as profile from './views/profile.js';
+import * as food from './views/food.js';
+import * as goals from './views/goals.js';
+import * as recipes from './views/recipes.js';
+import * as weight from './views/weight.js';
+import * as alerts from './views/alerts.js';
+import { createMealAlerts } from './reminders.js';
+import { createPush } from './push.js';
 
 // Screens with a nav entry, then screens reached from inside the app.
 const VIEWS = [
   { id: 'home', label: 'Home', icon: ICONS.home, module: home, nav: true },
   { id: 'split', label: 'Split', icon: ICONS.split, module: split, nav: true },
+  { id: 'food', label: 'Food', icon: ICONS.food, module: food, nav: true },
   { id: 'profile', label: 'Profile', icon: ICONS.profile, module: profile, nav: true },
   { id: 'settings', module: settings, navAs: 'profile' },
   { id: 'add', module: profile.addView, navAs: 'profile' },
   { id: 'workout', module: workout, navAs: 'home' },
+  { id: 'recipes', module: recipes, navAs: 'food' },
+  { id: 'recipe', module: recipes.recipeView, navAs: 'food' },
+  { id: 'weight', module: weight, navAs: 'food' },
+  { id: 'alerts', module: alerts, navAs: 'food' },
+  { id: 'goals', module: goals, navAs: 'food' },
 ];
 
 const titleEl = document.getElementById('title');
@@ -87,6 +100,8 @@ let social = null;
 let user = null;
 let cleanupView = null;
 let swRegistration = null;
+let mealAlerts = null;
+let push = null;
 
 start();
 
@@ -96,12 +111,13 @@ async function start() {
     showSetupNeeded();
     return;
   }
-  let createFirestoreStore, createRepo, createSocialStore, createSocial, buildPublicProfile;
+  let createFirestoreStore, createRepo, createSocialStore, createSocial, buildPublicProfile, createPushStore;
   try {
     fb = await import('./firebase.js');
     ({ createFirestoreStore } = await import('./store.js'));
     ({ createRepo } = await import('./repo.js'));
     ({ createSocialStore } = await import('./social-store.js'));
+    ({ createPushStore } = await import('./push-store.js'));
     ({ createSocial } = await import('./social.js'));
     ({ buildPublicProfile } = await import('./stats.js'));
   } catch (err) {
@@ -118,6 +134,10 @@ async function start() {
     repo = null;
     social?.stop();
     social = null;
+    mealAlerts?.stop();
+    mealAlerts = null;
+    push?.stop();
+    push = null;
     clearTimeout(publishTimer);
     user = nextUser;
     if (!user) {
@@ -137,7 +157,14 @@ async function start() {
       if (!shown && (current.isLoaded() || current.state.error)) {
         shown = true;
         current.tagUntaggedExercises();
+        // Started only once alerts have loaded, so missed ones can be caught up.
+        mealAlerts = createMealAlerts({ repo: current, getRegistration: () => swRegistration });
+        push = createPush({ store: createPushStore(user.uid), repo: current });
         showApp();
+      }
+      if (repo === current) {
+        mealAlerts?.update();
+        push?.sync();
       }
       schedulePublish();
     });
@@ -294,7 +321,7 @@ function renderRoute() {
   const view = VIEWS.find((v) => v.id === id);
   cleanupView?.();
   cleanupView = null;
-  const ctx = { repo, social, user, params, navigate, signOut, checkForUpdate, screenReport };
+  const ctx = { repo, social, push, user, params, navigate, signOut, checkForUpdate, screenReport, getRegistration: () => swRegistration };
   // Each screen has a title and an optional small line above it. Views whose
   // title depends on data that arrives later call ctx.refreshTitle().
   const text = (value) => (typeof value === 'function' ? value(ctx) : value) ?? '';
@@ -410,6 +437,11 @@ async function registerServiceWorker() {
     worker?.addEventListener('statechange', () => {
       if (worker.state === 'installed') showIfWaiting();
     });
+  });
+  // Tapping a meal alert notification opens its screen (sw.js sends the address).
+  navigator.serviceWorker.addEventListener('message', (event) => {
+    const hash = event.data?.type === 'open' ? event.data.hash : null;
+    if (typeof hash === 'string' && hash.startsWith('#/')) location.hash = hash;
   });
   let reloading = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => {

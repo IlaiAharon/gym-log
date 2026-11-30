@@ -19,9 +19,31 @@ import {
   MAX_KG,
 } from './logic.js';
 import { guessBodyParts, PART_IDS, computeStats } from './stats.js';
+import { MEALS, ALL_DAYS, parseTime, foodDay, recentFoods, weightSeries, dayTargets } from './nutrition.js';
 
 export const DEFAULT_SETTINGS = { weeklyGoal: 3, restSeconds: 120 };
 export const DEFAULT_TARGET = { sets: 3, reps: 8, kg: 0 };
+// Daily calories and macros, weight goal and the inputs of the calorie calculator.
+export const DEFAULT_NUTRITION = {
+  calories: null,
+  protein: null,
+  carbs: null,
+  fat: null,
+  goalWeight: null,
+  goalDate: null,
+  startWeight: null,
+  body: null,
+};
+export const MIN_WEIGHT = 20;
+export const MAX_WEIGHT = 400;
+
+const isDateKey = (value) => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value);
+// A number rounded to one decimal in [0, max], or null for empty input.
+const amount = (value, max) => {
+  if (value === null || value === undefined || value === '') return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? Math.min(max, Math.max(0, Math.round(n * 10) / 10)) : null;
+};
 
 const clone = (value) => structuredClone(value);
 
@@ -139,6 +161,66 @@ export function createRepo(store) {
     }
     return null;
   }
+
+  // ---------- Food, weight and alerts: helpers ----------
+
+  // Values computed from the month documents, recomputed only when they change.
+  const memo = new Map();
+  function fromMonths(key, compute) {
+    const hit = memo.get(key);
+    if (hit && hit.months === state.months) return hit.value;
+    const value = compute(state.months);
+    memo.set(key, { months: state.months, value });
+    return value;
+  }
+
+  // Writes months[month][path...] = value, locally first; undefined removes it.
+  function writeMonthValue(month, path, value) {
+    const docData = { ...(state.months[month] ?? {}) };
+    let parent = docData;
+    for (const key of path.slice(0, -1)) {
+      parent[key] = { ...(parent[key] ?? {}) };
+      parent = parent[key];
+    }
+    const last = path[path.length - 1];
+    if (value === undefined) delete parent[last];
+    else parent[last] = clone(value);
+    state.months = { ...state.months, [month]: docData };
+    const patch = path.reduceRight((inner, key) => ({ [key]: inner }), value === undefined ? store.del() : clone(value));
+    write(store.mergeMonth(month, patch));
+    emit();
+  }
+
+  // Removes profile[field][key], locally first.
+  function removeProfileKey(field, key) {
+    const next = { ...(state.profile?.[field] ?? {}) };
+    delete next[key];
+    state.profile = { ...(state.profile ?? {}), [field]: next };
+    write(store.mergeProfile({ [field]: { [key]: store.del() } }));
+    emit();
+  }
+
+  function cleanFood(entry) {
+    const food = {
+      name: cleanName(entry.name, 60) || 'Food',
+      meal: MEALS.some((m) => m.id === entry.meal) ? entry.meal : 'snack',
+      kcal: amount(entry.kcal, 5000) ?? 0,
+      protein: amount(entry.protein, 500) ?? 0,
+      carbs: amount(entry.carbs, 1000) ?? 0,
+      fat: amount(entry.fat, 500) ?? 0,
+      servings: Math.min(20, Math.max(0.25, Math.round((Number(entry.servings) || 1) * 4) / 4)),
+      at: Number(entry.at) || Date.now(),
+    };
+    if (entry.recipeId) food.recipeId = String(entry.recipeId);
+    return food;
+  }
+
+  const getNutrition = () => ({ ...DEFAULT_NUTRITION, ...(state.profile?.nutrition ?? {}) });
+  const getWeights = () => fromMonths('weights', weightSeries);
+  const latestWeight = () => {
+    const list = getWeights();
+    return list[list.length - 1] ?? null;
+  };
 
   return {
     state,
@@ -359,6 +441,159 @@ export function createRepo(store) {
       setLocalWorkout(month, workout.id, null);
       write(store.mergeMonth(month, { workouts: { [workout.id]: store.del() } }));
       emit();
+    },
+
+    // ---------- Daily goals ----------
+
+    getNutrition,
+
+    // Calories and macros for a day (empty macros filled in), or null without a calorie goal.
+    getTargets() {
+      return dayTargets(getNutrition(), latestWeight()?.kg ?? null);
+    },
+
+    // patch: any of calories, protein, carbs, fat (null clears) and body (calculator inputs).
+    setNutrition(patch) {
+      const clean = {};
+      if ('calories' in patch) {
+        const kcal = amount(patch.calories, 9000);
+        clean.calories = kcal ? Math.max(800, Math.round(kcal)) : null;
+      }
+      for (const key of ['protein', 'carbs', 'fat']) {
+        if (key in patch) {
+          const grams = amount(patch[key], 1000);
+          clean[key] = grams === null ? null : Math.round(grams);
+        }
+      }
+      if (patch.body) {
+        const { sex, age, cm, activity, aim } = patch.body;
+        clean.body = { sex, age: amount(age, 120), cm: amount(cm, 250), activity, aim };
+      }
+      saveProfile({ nutrition: clean });
+    },
+
+    // ---------- Food log ----------
+
+    getFoodDay(date) {
+      return foodDay(state.months, date);
+    },
+
+    // entry: { name, meal, kcal, protein, carbs, fat (per serving), servings, recipeId? }
+    addFood(date, entry) {
+      if (!isDateKey(date)) return null;
+      const id = newId();
+      writeMonthValue(monthKey(date), ['food', date, id], cleanFood({ ...entry, at: Date.now() }));
+      return id;
+    },
+
+    updateFood(date, id, patch) {
+      const existing = foodDay(state.months, date).find((e) => e.id === id);
+      if (!existing) return false;
+      const { id: _id, ...rest } = existing;
+      writeMonthValue(monthKey(date), ['food', date, id], cleanFood({ ...rest, ...patch, at: existing.at }));
+      return true;
+    },
+
+    deleteFood(date, id) {
+      if (!foodDay(state.months, date).some((e) => e.id === id)) return;
+      writeMonthValue(monthKey(date), ['food', date, id], undefined);
+    },
+
+    recentFoods(limit = 30, todayKey = dateKey()) {
+      return fromMonths(`recent:${todayKey}:${limit}`, (months) => recentFoods(months, todayKey, limit));
+    },
+
+    // ---------- Body weight ----------
+
+    getWeights,
+    latestWeight,
+
+    // Returns the saved weight, or null when it's out of range.
+    setWeight(date, kg) {
+      const value = Math.round(Number(kg) * 10) / 10;
+      if (!isDateKey(date) || !Number.isFinite(value) || value < MIN_WEIGHT || value > MAX_WEIGHT) return null;
+      writeMonthValue(monthKey(date), ['weights', date], value);
+      const nutrition = getNutrition();
+      if (nutrition.goalWeight && nutrition.startWeight == null) saveProfile({ nutrition: { startWeight: value } });
+      return value;
+    },
+
+    deleteWeight(date) {
+      if (!isDateKey(date)) return;
+      if (state.months[monthKey(date)]?.weights?.[date] === undefined) return;
+      writeMonthValue(monthKey(date), ['weights', date], undefined);
+    },
+
+    // The goal starts from today's latest weight. goalDate is optional ('YYYY-MM-DD' or null).
+    setWeightGoal(goalWeight, goalDate = null) {
+      const goal = Math.round(Number(goalWeight) * 10) / 10;
+      if (!Number.isFinite(goal) || goal < MIN_WEIGHT || goal > MAX_WEIGHT) return false;
+      saveProfile({
+        nutrition: { goalWeight: goal, goalDate: isDateKey(goalDate) ? goalDate : null, startWeight: latestWeight()?.kg ?? null },
+      });
+      return true;
+    },
+
+    clearWeightGoal() {
+      saveProfile({ nutrition: { goalWeight: null, goalDate: null, startWeight: null } });
+    },
+
+    // ---------- Meal alerts ----------
+
+    // [{ id, time: 'HH:MM', what, recipeId, meal, days, on }], earliest first.
+    getReminders() {
+      return Object.entries(state.profile?.reminders ?? {})
+        .filter(([, r]) => r && typeof r === 'object')
+        .map(([id, r]) => ({ id, ...r }))
+        .sort((a, b) => (parseTime(a.time) ?? 0) - (parseTime(b.time) ?? 0));
+    },
+
+    // Creates (no id) or replaces an alert. Returns its id, or null when the time is invalid.
+    saveReminder(reminder) {
+      const minutes = parseTime(reminder.time);
+      if (minutes === null) return null;
+      const id = reminder.id || newId();
+      const days = [...new Set(reminder.days ?? ALL_DAYS)].filter((d) => Number.isInteger(d) && d >= 0 && d <= 6).sort();
+      const data = {
+        time: `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`,
+        what: cleanName(reminder.what, 60),
+        recipeId: reminder.recipeId ? String(reminder.recipeId) : null,
+        meal: MEALS.some((m) => m.id === reminder.meal) ? reminder.meal : 'snack',
+        days: days.length ? days : [...ALL_DAYS],
+        on: reminder.on !== false,
+      };
+      saveProfile({ reminders: { [id]: data } });
+      return id;
+    },
+
+    setReminderOn(id, on) {
+      if (!state.profile?.reminders?.[id]) return;
+      saveProfile({ reminders: { [id]: { on: Boolean(on) } } });
+    },
+
+    deleteReminder(id) {
+      if (!state.profile?.reminders?.[id]) return;
+      removeProfileKey('reminders', id);
+    },
+
+    // ---------- Saved recipes ----------
+
+    getFavorites() {
+      return state.profile?.favoriteRecipes ?? {};
+    },
+
+    isFavorite(recipeId) {
+      return Boolean(state.profile?.favoriteRecipes?.[recipeId]);
+    },
+
+    // Returns true when the recipe is now saved.
+    toggleFavorite(recipeId) {
+      if (state.profile?.favoriteRecipes?.[recipeId]) {
+        removeProfileKey('favoriteRecipes', recipeId);
+        return false;
+      }
+      saveProfile({ favoriteRecipes: { [recipeId]: Date.now() } });
+      return true;
     },
 
     waitForSync() {

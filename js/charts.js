@@ -148,12 +148,13 @@ function niceTicks(min, max, count = 4) {
   return ticks;
 }
 
-// points: [{ date, value, pr }], oldest first.
-export function lineChart({ points, selected = null, label, onSelect, unit = 'kg' }) {
+// points: [{ date, value, pr }], oldest first. goal: optional value drawn as a dashed line.
+export function lineChart({ points, selected = null, label, onSelect, unit = 'kg', goal = null }) {
   const times = points.map((p) => parseDateKey(p.date).getTime());
   const t0 = times[0];
   const t1 = times[times.length - 1] === t0 ? t0 + 86400e3 : times[times.length - 1];
   const values = points.map((p) => p.value);
+  if (goal !== null) values.push(goal);
   const ticks = niceTicks(Math.min(...values) * 0.97, Math.max(...values) * 1.02);
   const y0 = ticks[0];
   const y1 = ticks[ticks.length - 1];
@@ -193,6 +194,10 @@ export function lineChart({ points, selected = null, label, onSelect, unit = 'kg
       s('text', { class: 'line-axis', x: x(m.getTime()), y: H - 8, 'text-anchor': 'middle' }, MONTHS[m.getMonth()]),
     ),
     s('text', { class: 'line-axis', x: PAD.left - 6, y: PAD.top - 4, 'text-anchor': 'end' }, unit),
+    goal !== null && [
+      s('line', { class: 'line-goal', x1: PAD.left, x2: W - PAD.right, y1: y(goal), y2: y(goal) }),
+      s('text', { class: 'line-goal-label', x: W - PAD.right - 2, y: y(goal) - 5, 'text-anchor': 'end' }, 'Goal'),
+    ],
     points.length > 1 && s('path', { class: 'line-area', d: area }),
     points.length > 1 && s('path', { class: 'line-path', d: line }),
     selected !== null && s('line', { class: 'line-cursor', x1: xy[selected][0], x2: xy[selected][0], y1: PAD.top, y2: H - PAD.bottom }),

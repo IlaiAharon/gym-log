@@ -1,7 +1,8 @@
 // Firestore backend. This is the only module that talks to the database.
 // Layout:
-//   users/{uid}                 profile: settings, exercise catalog, split
-//   users/{uid}/months/{YYYY-MM} workouts, day notes and body weight for that month
+//   users/{uid}                 profile: settings, exercise catalog, split, food goals,
+//                               meal alerts, saved recipes
+//   users/{uid}/months/{YYYY-MM} workouts, food log and body weight for that month
 // tests/memory-store.js implements the same interface for tests.
 import {
   db,

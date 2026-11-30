@@ -54,6 +54,10 @@ export const ICONS = {
   chevron: svg('<path d="m9 6 6 6-6 6"/>'),
   back: svg('<path d="m15 6-6 6 6 6"/>'),
   play: svg('<path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/>'),
+  food: svg('<path d="M7 3v7a2 2 0 0 0 4 0V3M9 12v9"/><path d="M17 21V3c-2.2 1-3.5 3.6-3.5 7v3H17"/>'),
+  star: svg('<path d="m12 3.5 2.6 5.3 5.9.9-4.2 4.1 1 5.8L12 16.8l-5.3 2.8 1-5.8-4.2-4.1 5.9-.9z"/>'),
+  starFill: svg('<path d="m12 3.5 2.6 5.3 5.9.9-4.2 4.1 1 5.8L12 16.8l-5.3 2.8 1-5.8-4.2-4.1 5.9-.9z" fill="currentColor"/>'),
+  bell: svg('<path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9"/><path d="M10 20a2.2 2.2 0 0 0 4 0"/>'),
 };
 
 
@@ -76,7 +80,7 @@ function openSheet(labelId, build, { fullHeight = false } = {}) {
     dialog.addEventListener('click', (e) => {
       if (e.target === dialog) close(null);
     });
-    dialog.append(...[build(close)].flat());
+    dialog.append(...[build(close)].flat(Infinity).filter((child) => child !== null && child !== undefined && child !== false));
     document.body.append(dialog);
     dialog.showModal();
   });
@@ -240,14 +244,15 @@ export function confirmDialog({ title, body, confirmLabel, cancelLabel = 'Cancel
 }
 
 // Number control with large - and + buttons. onChange receives the new value.
-export function stepper({ value, min, max, step = 1, label, unit, onChange }) {
+// format(value) gives the text shown (default: the number).
+export function stepper({ value, min, max, step = 1, label, unit, onChange, format = String }) {
   let current = value;
-  const output = h('output', { class: 'stepper-value', 'aria-live': 'polite' }, String(current));
+  const output = h('output', { class: 'stepper-value', 'aria-live': 'polite' }, format(current));
   const set = (next) => {
-    const clamped = Math.min(max, Math.max(min, next));
+    const clamped = Math.min(max, Math.max(min, Math.round(next * 1000) / 1000));
     if (clamped === current) return;
     current = clamped;
-    output.textContent = String(current);
+    output.textContent = format(current);
     minus.disabled = current <= min;
     plus.disabled = current >= max;
     onChange(current);
@@ -278,7 +283,7 @@ export function stepper({ value, min, max, step = 1, label, unit, onChange }) {
   // Shows a value that changed elsewhere (another device) without calling onChange.
   el.setValue = (next) => {
     current = next;
-    output.textContent = String(current);
+    output.textContent = format(current);
     minus.disabled = current <= min;
     plus.disabled = current >= max;
   };
