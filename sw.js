@@ -1,7 +1,7 @@
 // Service worker: makes the app open offline and delivers updates.
 // To ship an update, change VERSION. Phones download the new files in the
 // background and show an "Update now" bar.
-const VERSION = 'v13';
+const VERSION = 'v14';
 const CACHE = `gym-log-${VERSION}`;
 // Recipe photos are kept as they're first seen, in a cache that survives app
 // updates (it doesn't start with gym-log-), so they work offline afterwards.
@@ -51,6 +51,7 @@ const FILES = [
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/icon-maskable-512.png',
+  './icons/apple-touch-icon.png',
   `${SDK}firebase-app.js`,
   `${SDK}firebase-auth.js`,
   `${SDK}firebase-firestore.js`,
