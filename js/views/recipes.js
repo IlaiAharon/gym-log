@@ -2,7 +2,7 @@
 // ingredients and steps (#/recipe/{id}).
 import { h, clear, toast, stepper, ICONS } from '../ui.js';
 import { dateKey } from '../logic.js';
-import { formatKcal, ingredientText, describeDays } from '../nutrition.js';
+import { formatKcal, ingredientText, stepParts, measuresUsed, describeDays } from '../nutrition.js';
 import { RECIPES, CATEGORIES, FILTERS, findRecipes, getRecipe, categoryOf, recipeLabels } from '../recipes/index.js';
 import { foodTabs, logRecipeSheet, alertSheet, recipePhoto } from './food-ui.js';
 
@@ -203,7 +203,7 @@ export const recipeView = {
       const factor = servings / recipe.servings;
       clear(ingredientList).append(
         ...recipe.ingredients.map((ing, i) => {
-          const { amount, name } = ingredientText(ing, factor);
+          const { amount, name } = ingredientText(ing, factor, { long: true });
           const li = h(
             'li',
             { class: ticked.has(i) ? 'ing-row is-ticked' : 'ing-row' },
@@ -229,35 +229,50 @@ export const recipeView = {
         }),
       );
     };
-    drawIngredients();
-
-    const steps = h(
-      'ol',
-      { class: 'step-list' },
-      recipe.steps.map((text, i) => {
-        const li = h(
-          'li',
-          { class: 'step-row' },
-          h(
-            'button',
-            {
-              class: 'step-btn',
-              type: 'button',
-              'aria-pressed': 'false',
-              onclick: () => {
-                if (done.has(i)) done.delete(i);
-                else done.add(i);
-                li.classList.toggle('is-done', done.has(i));
-                li.firstChild.setAttribute('aria-pressed', String(done.has(i)));
+    // Steps carry their amounts ('Put 50 g rolled oats in the jar'), so they
+    // redraw with the ingredients when the servings change.
+    const steps = h('ol', { class: 'step-list' });
+    const drawSteps = () => {
+      const factor = servings / recipe.servings;
+      clear(steps).append(
+        ...recipe.steps.map((text, i) => {
+          const li = h(
+            'li',
+            { class: done.has(i) ? 'step-row is-done' : 'step-row' },
+            h(
+              'button',
+              {
+                class: 'step-btn',
+                type: 'button',
+                'aria-pressed': String(done.has(i)),
+                onclick: () => {
+                  if (done.has(i)) done.delete(i);
+                  else done.add(i);
+                  li.classList.toggle('is-done', done.has(i));
+                  li.firstChild.setAttribute('aria-pressed', String(done.has(i)));
+                },
               },
-            },
-            h('span', { class: 'step-num' }, String(i + 1)),
-            h('span', { class: 'step-text' }, text),
-          ),
-        );
-        return li;
-      }),
-    );
+              h('span', { class: 'step-num' }, String(i + 1)),
+              h(
+                'span',
+                { class: 'step-text' },
+                stepParts(text, recipe.ingredients, factor).map((part) => (typeof part === 'string' ? part : h('strong', { class: 'step-amount' }, part.amount))),
+              ),
+            ),
+          );
+          return li;
+        }),
+      );
+    };
+    drawIngredients();
+    drawSteps();
+
+    const measures = measuresUsed(recipe.ingredients);
+    const measureNotes = [
+      measures.spoons ? 'Tablespoon = a big spoon, like a soup spoon. Teaspoon = a small spoon, like a tea spoon. Fill the spoon flat, not in a big pile.' : null,
+      measures.grams ? 'g = grams. Put a bowl on the kitchen scale, press the 0 button, then add the food until you see the number.' : null,
+      measures.millilitres ? 'ml = millilitres. Pour it into a measuring jug until it reaches the line.' : null,
+    ].filter(Boolean);
 
     const tile = (value, label) => h('div', { class: 'stat-tile' }, h('span', { class: 'stat-value' }, value), h('span', { class: 'stat-label' }, label));
     const remind = async () => {
@@ -291,6 +306,14 @@ export const recipeView = {
           h('button', { class: 'btn', type: 'button', onclick: () => logRecipeSheet({ repo, recipe, date: dateKey() }) }, 'Log it'),
           h('button', { class: 'btn btn-tonal', type: 'button', onclick: remind }, h('span', { class: 'btn-icon', html: ICONS.bell }), 'Remind me'),
         ),
+        recipe.tools?.length
+          ? h(
+              'section',
+              { class: 'card recipe-card' },
+              h('h2', { class: 'card-title' }, 'You will need'),
+              h('ul', { class: 'tool-list' }, recipe.tools.map((t) => h('li', { class: 'tool-row' }, t))),
+            )
+          : null,
         h(
           'section',
           { class: 'card recipe-card' },
@@ -307,13 +330,23 @@ export const recipeView = {
               onChange: (v) => {
                 servings = v;
                 drawIngredients();
+                drawSteps();
               },
             }),
           ),
           ingredientList,
           h('p', { class: 'meta ing-hint' }, 'Tap an ingredient to tick it off.'),
+          measureNotes.length
+            ? h('div', { class: 'measure-key' }, h('h3', { class: 'measure-title' }, 'How to measure'), ...measureNotes.map((n) => h('p', {}, n)))
+            : null,
         ),
-        h('section', { class: 'card recipe-card' }, h('h2', { class: 'card-title' }, 'Method'), steps, h('p', { class: 'meta ing-hint' }, 'Tap a step when it’s done.')),
+        h(
+          'section',
+          { class: 'card recipe-card' },
+          h('h2', { class: 'card-title' }, 'Steps'),
+          h('p', { class: 'meta step-hint' }, 'Do one step at a time. Read the whole step first. Tap it when it’s done.'),
+          steps,
+        ),
         recipe.tip ? h('section', { class: 'card tip-card' }, h('h2', { class: 'tip-title' }, 'Tip'), h('p', {}, recipe.tip)) : null,
       ),
     );

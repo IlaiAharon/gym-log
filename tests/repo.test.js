@@ -45,6 +45,8 @@ import {
   suggestTargets,
   dayTargets,
   ingredientText,
+  stepParts,
+  measuresUsed,
   formatQuantity,
   formatSigned,
   describeDays,
@@ -572,6 +574,23 @@ await test('ingredientText scales and rounds to something measurable', () => {
   assertEqual(ingredientText([1, 'tbsp', 'olive oil'], 1.5), { amount: '1½ tbsp', name: 'olive oil' });
   assertEqual(ingredientText([null, '', 'Salt and pepper']), { amount: '', name: 'Salt and pepper' });
   assertEqual([formatQuantity(0.1), formatQuantity(2.75), formatSigned(-1.25), formatSigned(0.04), formatSigned(0.4)], ['¼', '2¾', '−1.3', '0.0', '+0.4']);
+  assertEqual(ingredientText([1, 'tbsp', 'olive oil'], 1, { long: true }), { amount: '1 tablespoon', name: 'olive oil' }, 'spoons in full');
+  assertEqual(ingredientText([1, 'tbsp', 'olive oil'], 1.5, { long: true }).amount, '1½ tablespoons');
+  assertEqual(ingredientText([0.5, 'tsp', 'salt'], 1, { long: true }).amount, '½ teaspoon');
+  assertEqual(ingredientText([50, 'g', 'oats'], 1, { long: true }).amount, '50 g', 'grams unchanged');
+});
+
+await test('stepParts puts scaled amounts inside a step', () => {
+  const ings = [[50, 'g', 'rolled oats'], [2, '', 'egg|eggs'], [1, 'tsp', 'honey']];
+  assertEqual(stepParts('Put {0} and {1} in a bowl.', ings), ['Put ', { amount: '50 g rolled oats' }, ' and ', { amount: '2 eggs' }, ' in a bowl.']);
+  assertEqual(stepParts('Add {2}.', ings, 2), ['Add ', { amount: '2 teaspoons honey' }, '.']);
+  assertEqual(stepParts('Crack in {1}.', ings, 0.5), ['Crack in ', { amount: '1 egg' }, '.']);
+  assertEqual(stepParts('Make {#16} balls.', ings, 0.5), ['Make ', '8', ' balls.'], 'counts scale');
+  assertEqual(stepParts('Stir {9} well.', ings), ['Stir ', '{9}', ' well.'], 'unknown ingredient left alone');
+  const onion = [[1, '', 'onion|onions']];
+  assertEqual(stepParts('Peel {0}. Cut {0:it} up.', onion), ['Peel ', { amount: '1 onion' }, '. Cut ', 'it', ' up.']);
+  assertEqual(stepParts('Peel {0}. Cut {0:it} up.', onion, 2), ['Peel ', { amount: '2 onions' }, '. Cut ', 'them', ' up.'], 'it becomes them');
+  assertEqual(measuresUsed(ings), { spoons: true, grams: true, millilitres: false });
 });
 
 await test('recipe library: unique ids, complete and consistent', () => {
@@ -587,6 +606,18 @@ await test('recipe library: unique ids, complete and consistent', () => {
       const ok = ing.length === 3 && (ing[0] === null || ing[0] > 0) && ['', 'g', 'ml', 'tbsp', 'tsp'].includes(ing[1]) && typeof ing[2] === 'string';
       assertEqual(ok, true, `${label} ingredient ${JSON.stringify(ing)}`);
     }
+    // Beginner-proof: the tools are listed, and every measured ingredient is
+    // used in a step with its amount ({n}), so nobody has to scroll back up.
+    assertEqual(Array.isArray(r.tools) && r.tools.length >= 1 && r.tools.every((t) => typeof t === 'string' && t.length > 2), true, `${label} tools`);
+    const refs = r.steps.flatMap((s) => [...s.matchAll(/\{(\d+)\}/g)].map((m) => Number(m[1])));
+    for (const n of refs) assertEqual(n < r.ingredients.length && r.ingredients[n][0] !== null, true, `${label} step uses {${n}}`);
+    for (const s of r.steps) {
+      for (const m of s.matchAll(/\{(\d+):it\}/g)) assertEqual(Number(m[1]) < r.ingredients.length, true, `${label} step uses {${m[1]}:it}`);
+      assertEqual(/[{}]/.test(s.replace(/\{#?\d+(:it)?\}/g, '')), false, `${label} stray brace in "${s}"`);
+    }
+    r.ingredients.forEach((ing, n) => {
+      if (ing[0] !== null) assertEqual(refs.includes(n), true, `${label} step amount for ${ing[2]}`);
+    });
     const fromMacros = r.protein * 4 + r.carbs * 4 + r.fat * 9;
     assertEqual(Math.abs(fromMacros - r.kcal) / r.kcal <= 0.12, true, `${label} kcal ${r.kcal} vs macros ${fromMacros}`);
   }

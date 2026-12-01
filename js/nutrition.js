@@ -276,14 +276,53 @@ function measure(value, unit) {
   return formatQuantity(value);
 }
 
+// Spoon sizes written out, for people who don't know 'tbsp'.
+const UNIT_WORDS = { tbsp: ['tablespoon', 'tablespoons'], tsp: ['teaspoon', 'teaspoons'] };
+
 // { amount: '50 g', name: 'rolled oats' } for a recipe scaled by `factor`.
-export function ingredientText([qty, unit, name], factor = 1) {
+// With `long`, spoons are written in full: '1½ tablespoons'.
+export function ingredientText([qty, unit, name], factor = 1, { long = false } = {}) {
   const [one, many = one] = String(name).split('|');
   if (qty === null || qty === undefined) return { amount: '', name: one };
   const value = qty * factor;
   const number = METRIC.has(unit) && factor === 1 ? String(qty) : measure(value, unit);
-  const plural = !METRIC.has(unit) && !unit && value > 1;
-  return { amount: [number, unit].filter(Boolean).join(' '), name: plural ? many : one };
+  // More than one once rounded to a quarter: 1.1 shows as '1', so it stays singular.
+  const several = Math.round(value * 4) > 4;
+  const unitText = long && UNIT_WORDS[unit] ? UNIT_WORDS[unit][several ? 1 : 0] : unit;
+  const plural = !unit && several;
+  return { amount: [number, unitText].filter(Boolean).join(' '), name: plural ? many : one };
+}
+
+// A recipe step split into parts for display. '{2}' becomes ingredient 2's
+// amount and name, scaled, as { amount: '1 tablespoon olive oil' } so the view
+// can make it stand out. '{2:it}' becomes 'it' or 'them' to match how many of
+// ingredient 2 there are ("Peel 2 onions. Cut them..."). '{#16}' becomes 16
+// scaled to the servings, at least 1 (for "make 16 balls"). The rest is text.
+export function stepParts(text, ingredients, factor = 1) {
+  return String(text)
+    .split(/(\{#?\d+(?::it)?\})/)
+    .filter(Boolean)
+    .map((part) => {
+      const ref = /^\{(\d+)\}$/.exec(part);
+      if (ref && ingredients[Number(ref[1])]) {
+        const { amount, name } = ingredientText(ingredients[Number(ref[1])], factor, { long: true });
+        return { amount: [amount, name].filter(Boolean).join(' ') };
+      }
+      const pronoun = /^\{(\d+):it\}$/.exec(part);
+      if (pronoun && ingredients[Number(pronoun[1])]) {
+        const qty = ingredients[Number(pronoun[1])][0] ?? 1;
+        return Math.round(qty * factor * 4) > 4 ? 'them' : 'it';
+      }
+      const count = /^\{#(\d+)\}$/.exec(part);
+      if (count) return String(Math.max(1, Math.round(Number(count[1]) * factor)));
+      return part;
+    });
+}
+
+// Which measuring notes a recipe needs: spoons, scale (g) and jug (ml).
+export function measuresUsed(ingredients) {
+  const units = new Set(ingredients.filter((i) => i[0] !== null).map((i) => i[1]));
+  return { spoons: units.has('tbsp') || units.has('tsp'), grams: units.has('g'), millilitres: units.has('ml') };
 }
 
 // ---------- Meal alerts ----------

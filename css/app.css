@@ -3199,6 +3199,71 @@ span.rank-chip {
   margin-top: 10px;
 }
 
+/* Amounts inside a step ("Put 50 g rolled oats in the jar") stand out. */
+.step-amount {
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+.is-done .step-amount {
+  color: inherit;
+}
+
+.step-hint {
+  margin: -2px 0 2px;
+}
+
+.tool-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tool-row {
+  position: relative;
+  padding: 9px 0 9px 22px;
+  border-bottom: 1px solid var(--line);
+}
+
+.tool-row:last-child {
+  border-bottom: 0;
+}
+
+.tool-row::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 4px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  transform: translateY(-50%);
+}
+
+.measure-key {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--accent-soft);
+  font-size: 0.9375rem;
+}
+
+.measure-title {
+  margin: 0 0 4px;
+  color: var(--accent-text);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.measure-key p {
+  margin: 0 0 6px;
+}
+
+.measure-key p:last-child {
+  margin-bottom: 0;
+}
+
 .tip-card {
   margin-bottom: 12px;
   border-color: transparent;
