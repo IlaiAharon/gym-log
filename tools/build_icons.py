@@ -1,7 +1,9 @@
 """Build the app icons from tools/logo-source.png (violet glyph on black).
 
 Run from the repo root:  python tools/build_icons.py
-Writes icons/icon-192.png, icon-512.png, icon-maskable-512.png, apple-touch-icon.png
+Writes icons/logo-192.png, logo-512.png, logo-maskable-512.png, logo-apple-180.png.
+When the logo changes, also rename these files (and update manifest, index.html, sw.js,
+js/reminders.js) so phones fetch the new icon instead of a cached copy.
 """
 import math
 from PIL import Image
@@ -32,8 +34,8 @@ any_fit = lambda w, h, size: size * 0.74 / h
 # maskable: keep the whole glyph inside the 80% safe circle (launchers crop to a circle/squircle).
 mask_fit = lambda w, h, size: size * 0.72 / math.hypot(w, h)
 
-render(512, any_fit).save("icons/icon-512.png", optimize=True)
-render(192, any_fit).save("icons/icon-192.png", optimize=True)
-render(512, mask_fit).save("icons/icon-maskable-512.png", optimize=True)
-render(180, any_fit).save("icons/apple-touch-icon.png", optimize=True)
+render(512, any_fit).save("icons/logo-512.png", optimize=True)
+render(192, any_fit).save("icons/logo-192.png", optimize=True)
+render(512, mask_fit).save("icons/logo-maskable-512.png", optimize=True)
+render(180, any_fit).save("icons/logo-apple-180.png", optimize=True)
 print("glyph bbox", bbox)

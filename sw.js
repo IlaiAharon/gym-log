@@ -1,7 +1,7 @@
 // Service worker: makes the app open offline and delivers updates.
 // To ship an update, change VERSION. Phones download the new files in the
 // background and show an "Update now" bar.
-const VERSION = 'v14';
+const VERSION = 'v15';
 const CACHE = `gym-log-${VERSION}`;
 // Recipe photos are kept as they're first seen, in a cache that survives app
 // updates (it doesn't start with gym-log-), so they work offline afterwards.
@@ -48,10 +48,10 @@ const FILES = [
   './js/views/alerts.js',
   './fonts/barlow-400.woff2',
   './fonts/barlow-600.woff2',
-  './icons/icon-192.png',
-  './icons/icon-512.png',
-  './icons/icon-maskable-512.png',
-  './icons/apple-touch-icon.png',
+  './icons/logo-192.png',
+  './icons/logo-512.png',
+  './icons/logo-maskable-512.png',
+  './icons/logo-apple-180.png',
   `${SDK}firebase-app.js`,
   `${SDK}firebase-auth.js`,
   `${SDK}firebase-firestore.js`,
@@ -92,7 +92,7 @@ self.addEventListener('push', (event) => {
       body: message.body || '',
       tag: message.tag || 'meal-alert',
       renotify: true,
-      icon: new URL('icons/icon-192.png', self.registration.scope).href,
+      icon: new URL('icons/logo-192.png', self.registration.scope).href,
       data: { hash: typeof message.hash === 'string' && message.hash.startsWith('#/') ? message.hash : '#/food' },
     }),
   );

@@ -40,7 +40,7 @@ export async function showAlert(reminder, registration) {
         body,
         tag: `meal-${reminder.id}`,
         renotify: true,
-        icon: new URL('icons/icon-192.png', location.href).href,
+        icon: new URL('icons/logo-192.png', location.href).href,
         data: { hash },
       });
       return true;
