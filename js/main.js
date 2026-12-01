@@ -77,6 +77,12 @@ function screenReport() {
   );
 }
 
+// The opening logo animates and fades itself out in CSS; drop it once it's gone.
+const introEl = document.getElementById('intro');
+introEl?.addEventListener('animationend', (e) => {
+  if (e.target === introEl) introEl.remove();
+});
+
 fitSystemBars();
 let fitTimer;
 window.addEventListener('resize', () => {

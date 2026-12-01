@@ -1,7 +1,7 @@
 // Service worker: makes the app open offline and delivers updates.
 // To ship an update, change VERSION. Phones download the new files in the
 // background and show an "Update now" bar.
-const VERSION = 'v17';
+const VERSION = 'v18';
 const CACHE = `gym-log-${VERSION}`;
 // Recipe photos are kept as they're first seen, in a cache that survives app
 // updates (it doesn't start with gym-log-), so they work offline afterwards.
