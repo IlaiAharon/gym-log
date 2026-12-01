@@ -735,6 +735,14 @@ body.kb-open .sheet {
   padding-bottom: 14px;
 }
 
+/* The phone didn't say how tall the keyboard is: show the sheet at the top of
+   the screen, where the keyboard can't reach. */
+body.kb-guess .sheet {
+  margin: calc(var(--top-clear) + 8px) auto auto;
+  border-bottom: 1px solid var(--line);
+  border-radius: 28px;
+}
+
 .sheet::backdrop {
   background: rgb(0 0 0 / 0.65);
 }

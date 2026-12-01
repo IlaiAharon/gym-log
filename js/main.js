@@ -78,7 +78,8 @@ function screenReport() {
   return (
     `Window ${window.innerWidth}×${window.innerHeight}, screen ${screen.width}×${screen.height}. ` +
     `Safe areas ${display.insetTop}/${display.insetBottom} (max ${display.maxInsetBottom}). ` +
-    `Bar space ${display.top}/${display.bottom}. Colour preference ${dark}.`
+    `Bar space ${display.top}/${display.bottom}. Colour preference ${dark}. ` +
+    `Keyboard API ${vk ? 'yes' : 'no'}, last keyboard ${keyboard.last}.`
   );
 }
 
@@ -115,26 +116,81 @@ document.addEventListener('focusout', () => {
 
 // ---------- On-screen keyboard ----------
 // When the app is installed and drawn under Android's system bars, Chrome lays
-// the keyboard over the page instead of shrinking it, so fields near the bottom
-// (and every bottom sheet) end up hidden behind it. Measure how much of the
-// window the keyboard covers and expose it as --kb so the layout can sit above it.
-// Where the browser already shrinks the page for the keyboard, this measures 0.
-
-let keyboardHeight = 0;
-function fitKeyboard() {
-  const vv = window.visualViewport;
-  if (!vv) return;
-  const covered = Math.round(document.documentElement.clientHeight - vv.height - vv.offsetTop);
-  // Small differences are browser bars, not a keyboard. Zoomed in, leave it alone.
-  const next = covered > 120 && vv.scale < 1.05 && isTextField(document.activeElement) ? covered : 0;
-  if (next === keyboardHeight) return;
-  keyboardHeight = next;
-  document.documentElement.style.setProperty('--kb', `${next}px`);
-  document.body.classList.toggle('kb-open', next > 0);
-  if (next) requestAnimationFrame(revealFocusedField);
+// the keyboard over the page without shrinking it or telling the page through
+// the usual window sizes, so fields near the bottom (and every bottom sheet)
+// end up hidden behind it. So:
+// 1. Where Chrome has the VirtualKeyboard API, take over placing things and
+//    read the keyboard's exact size from it.
+// 2. Otherwise, measure how much the visual viewport shrank.
+// 3. If neither reports a keyboard, assume one covers the lower half and lift
+//    sheets to the top of the screen, where nothing can cover them.
+// The covered height goes into --kb, which the layout keeps clear of.
+const vk = navigator.virtualKeyboard;
+if (vk) {
+  try {
+    vk.overlaysContent = true;
+  } catch {}
 }
+const keyboard = { height: 0, source: 'none', last: 'none yet' };
+let heightBeforeTyping = window.innerHeight;
+let guessTimer;
+
+function measureKeyboard() {
+  const viewHeight = document.documentElement.clientHeight;
+  const rect = vk?.boundingRect;
+  if (rect && rect.height > 0) {
+    return { px: Math.round(rect.top > 0 ? viewHeight - rect.top : rect.height), source: 'keyboard API' };
+  }
+  const vv = window.visualViewport;
+  if (vv && vv.scale < 1.05) {
+    // Small differences are browser bars, not a keyboard.
+    const covered = Math.round(viewHeight - vv.height - vv.offsetTop);
+    if (covered > 120) return { px: covered, source: 'viewport' };
+  }
+  return { px: 0, source: 'none' };
+}
+
+function setKeyboard(px, source) {
+  keyboard.source = source;
+  document.body.classList.toggle('kb-guess', source === 'guess');
+  if (px === keyboard.height) return;
+  keyboard.height = px;
+  if (px) keyboard.last = `${px}px from ${source}`;
+  document.documentElement.style.setProperty('--kb', `${px}px`);
+  document.body.classList.toggle('kb-open', px > 0);
+  if (px) requestAnimationFrame(revealFocusedField);
+}
+
+function fitKeyboard() {
+  if (!isTextField(document.activeElement)) {
+    clearTimeout(guessTimer);
+    setKeyboard(0, 'none');
+    return;
+  }
+  const { px, source } = measureKeyboard();
+  if (px) setKeyboard(px, source);
+  else if (keyboard.source !== 'guess') setKeyboard(0, 'none');
+}
+
+// Nothing reported a keyboard a moment after a field got focus on a phone, and
+// the window didn't shrink for it either: assume it covers the lower half.
+function guessKeyboard() {
+  if (!isTextField(document.activeElement) || keyboard.height) return;
+  if (!matchMedia('(pointer: coarse)').matches) return;
+  if (window.innerHeight < heightBeforeTyping - 120) return; // the page shrank: the browser handled it
+  setKeyboard(Math.round(window.innerHeight * 0.5), 'guess');
+}
+
+vk?.addEventListener('geometrychange', fitKeyboard);
 window.visualViewport?.addEventListener('resize', fitKeyboard);
 window.visualViewport?.addEventListener('scroll', fitKeyboard);
+document.addEventListener('focusin', (e) => {
+  if (!isTextField(e.target)) return;
+  if (!keyboard.height) heightBeforeTyping = window.innerHeight;
+  setTimeout(fitKeyboard, 300);
+  clearTimeout(guessTimer);
+  guessTimer = setTimeout(guessKeyboard, 700);
+});
 document.addEventListener('focusout', () => setTimeout(fitKeyboard, 50));
 
 // Scroll the focused field into view if the keyboard (or anything else) hides it.
@@ -143,7 +199,10 @@ function revealFocusedField() {
   if (!isTextField(field)) return;
   const vv = window.visualViewport;
   const visibleTop = vv ? vv.offsetTop : 0;
-  const visibleBottom = vv ? vv.offsetTop + vv.height : window.innerHeight;
+  const visibleBottom = Math.min(
+    vv ? vv.offsetTop + vv.height : window.innerHeight,
+    document.documentElement.clientHeight - keyboard.height,
+  );
   const rect = field.getBoundingClientRect();
   const keybar = document.body.classList.contains('is-typing') && document.querySelector('.keybar');
   const margin = keybar ? 84 : 16; // room for the workout's keypad bar
