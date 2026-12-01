@@ -3624,3 +3624,50 @@ span.rank-chip {
   background: #fff;
   transform: translateX(20px);
 }
+
+/* Recipe photos. The plain tile shows while one loads, or if it can't. */
+.recipe-photo {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border-radius: var(--radius);
+  background: var(--s2);
+}
+
+.recipe-thumb {
+  flex: none;
+  width: 56px;
+  height: 56px;
+  aspect-ratio: 1;
+  border-radius: var(--radius-small);
+}
+
+.recipe-hero {
+  margin: 4px 0 16px;
+  border-radius: var(--radius);
+  background: var(--s2);
+}
+
+.sheet-item.pick-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.pick-item .recipe-thumb {
+  width: 48px;
+  height: 48px;
+}
+
+.pick-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.next-meal .recipe-thumb {
+  width: 48px;
+  height: 48px;
+}

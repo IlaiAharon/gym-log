@@ -4,7 +4,7 @@ import { h, clear, toast, stepper, ICONS } from '../ui.js';
 import { dateKey } from '../logic.js';
 import { formatKcal, ingredientText, describeDays } from '../nutrition.js';
 import { RECIPES, CATEGORIES, FILTERS, findRecipes, getRecipe, categoryOf, recipeLabels } from '../recipes/index.js';
-import { foodTabs, logRecipeSheet, alertSheet } from './food-ui.js';
+import { foodTabs, logRecipeSheet, alertSheet, recipePhoto } from './food-ui.js';
 
 // Kept between visits so coming back from a recipe shows the same list.
 const browse = { text: '', category: null, filters: new Set(), scroll: 0, restore: false };
@@ -21,6 +21,7 @@ function recipeRow(recipe, saved) {
     h(
       'a',
       { class: 'recipe-row', href: `#/recipe/${recipe.id}` },
+      recipePhoto(recipe, { thumb: true }),
       h(
         'span',
         { class: 'recipe-text' },
@@ -272,6 +273,7 @@ export const recipeView = {
         'article',
         { class: 'page recipe' },
         h('div', { class: 'page-bar' }, back.firstChild, favButton),
+        h('figure', { class: 'recipe-hero' }, recipePhoto(recipe, { alt: `${recipe.name}, ready to eat` })),
         h('h2', { class: 'recipe-title' }, recipe.name),
         h('p', { class: 'recipe-intro' }, recipe.intro),
         h(

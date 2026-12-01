@@ -33,6 +33,12 @@ export function getRecipe(id) {
   return byId.get(id) ?? null;
 }
 
+// The recipe's photo: img/recipes/{id}.webp (800×450), or a 160×160 crop in
+// thumb/ for lists. Resolved from this file so it works from any page.
+export function photoUrl(recipe, { thumb = false } = {}) {
+  return new URL(`../../img/recipes/${thumb ? 'thumb/' : ''}${recipe.id}.webp`, import.meta.url).href;
+}
+
 export function categoryOf(recipe) {
   return CATEGORIES.find((c) => c.id === recipe.category) ?? CATEGORIES[4];
 }

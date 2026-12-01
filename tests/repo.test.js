@@ -62,7 +62,7 @@ import {
   alertsCalendar,
   mealForTime,
 } from '../js/nutrition.js';
-import { RECIPES, CATEGORIES, getRecipe, findRecipes, isHighProtein } from '../js/recipes/index.js';
+import { RECIPES, CATEGORIES, getRecipe, findRecipes, isHighProtein, photoUrl } from '../js/recipes/index.js';
 import { STARTER_PLAN } from '../js/views/alerts.js';
 import { pushAlertDocs, createPush } from '../js/push.js';
 import { nextOccurrence, alertPayload, zonedParts } from '../functions/schedule.js';
@@ -591,6 +591,23 @@ await test('recipe library: unique ids, complete and consistent', () => {
     assertEqual(Math.abs(fromMacros - r.kcal) / r.kcal <= 0.12, true, `${label} kcal ${r.kcal} vs macros ${fromMacros}`);
   }
   for (const item of STARTER_PLAN) assertEqual(Boolean(getRecipe(item.recipeId)), true, `starter plan ${item.recipeId}`);
+});
+
+await test('recipe photos: every recipe has a photo and a thumbnail', async () => {
+  assertEqual(photoUrl(getRecipe('shakshuka')).endsWith('/img/recipes/shakshuka.webp'), true, 'photo path');
+  assertEqual(photoUrl(getRecipe('shakshuka'), { thumb: true }).endsWith('/img/recipes/thumb/shakshuka.webp'), true, 'thumb path');
+  const missing = [];
+  const checks = RECIPES.flatMap((r) => [false, true].map((thumb) => ({ r, thumb })));
+  // A few at a time: the simple local test server can't take 144 at once.
+  for (let i = 0; i < checks.length; i += 8) {
+    await Promise.all(
+      checks.slice(i, i + 8).map(async ({ r, thumb }) => {
+        const res = await fetch(photoUrl(r, { thumb }), { method: 'HEAD', cache: 'no-store' });
+        if (!res.ok || !res.headers.get('content-type')?.startsWith('image/')) missing.push(`${thumb ? 'thumb/' : ''}${r.id}`);
+      }),
+    );
+  }
+  assertEqual(missing.sort(), [], 'missing photos');
 });
 
 await test('findRecipes: words, category and filters combine', () => {

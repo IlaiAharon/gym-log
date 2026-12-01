@@ -14,7 +14,7 @@ import {
   formatServings,
   describeDays,
 } from '../nutrition.js';
-import { RECIPES, CATEGORIES, findRecipes, getRecipe, categoryOf } from '../recipes/index.js';
+import { RECIPES, CATEGORIES, findRecipes, getRecipe, categoryOf, photoUrl } from '../recipes/index.js';
 
 const TABS = [
   { id: 'food', label: 'Today', href: '#/food' },
@@ -57,6 +57,27 @@ export function ring(fraction, over = false) {
 // '450 kcal · 32 g protein'
 export function foodFacts({ kcal, protein }) {
   return `${formatKcal(kcal)} kcal${protein ? ` · ${Math.round(protein)} g protein` : ''}`;
+}
+
+// A recipe's photo. thumb: the small square crop for lists. Until it loads (or
+// if it can't, offline before it was ever seen) the frame shows a plain tile.
+export function recipePhoto(recipe, { thumb = false, alt = '' } = {}) {
+  // loading is set before src, or the image starts downloading straight away.
+  const img = h('img', {
+    class: thumb ? 'recipe-photo recipe-thumb' : 'recipe-photo',
+    loading: thumb ? 'lazy' : 'eager',
+    decoding: 'async',
+    width: thumb ? '160' : '800',
+    height: thumb ? '160' : '450',
+    alt,
+    src: photoUrl(recipe, { thumb }),
+  });
+  // A blank pixel keeps the tile without the browser's broken-image icon.
+  img.addEventListener('error', () => {
+    img.alt = '';
+    img.src = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
+  }, { once: true });
+  return img;
 }
 
 export function recipeEntry(recipe) {
@@ -350,8 +371,8 @@ export function pickRecipe({ title = 'Pick a recipe' } = {}) {
             h(
               'button',
               { class: 'sheet-item pick-item', type: 'button', onclick: () => close(r) },
-              h('span', { class: 'pick-name' }, r.name),
-              h('span', { class: 'pick-meta' }, `${categoryOf(r).name} · ${foodFacts(r)}`),
+              recipePhoto(r, { thumb: true }),
+              h('span', { class: 'pick-text' }, h('span', { class: 'pick-name' }, r.name), h('span', { class: 'pick-meta' }, `${categoryOf(r).name} · ${foodFacts(r)}`)),
             ),
           ),
           found.length ? '' : h('p', { class: 'sheet-body' }, 'No recipes match.'),

@@ -15,7 +15,7 @@ import {
   recentAlert,
 } from '../nutrition.js';
 import { getRecipe } from '../recipes/index.js';
-import { foodTabs, ring, addFoodSheet, editEntry, foodFacts } from './food-ui.js';
+import { foodTabs, ring, addFoodSheet, editEntry, foodFacts, recipePhoto } from './food-ui.js';
 
 // Today, or an earlier day from the address. Future days aren't shown.
 function viewDate(params) {
@@ -114,6 +114,7 @@ export function render(el, ctx) {
       'section',
       { class: 'card next-meal', 'aria-label': due ? 'Time to eat' : 'Next meal' },
       h('span', { class: 'next-meal-time' }, alert.time),
+      recipe ? recipePhoto(recipe, { thumb: true }) : null,
       h(
         'div',
         { class: 'next-meal-text' },

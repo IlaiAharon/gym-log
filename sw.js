@@ -1,8 +1,11 @@
 // Service worker: makes the app open offline and delivers updates.
 // To ship an update, change VERSION. Phones download the new files in the
 // background and show an "Update now" bar.
-const VERSION = 'v11';
+const VERSION = 'v12';
 const CACHE = `gym-log-${VERSION}`;
+// Recipe photos are kept as they're first seen, in a cache that survives app
+// updates (it doesn't start with gym-log-), so they work offline afterwards.
+const PHOTOS = 'recipe-photos';
 const SDK = 'https://www.gstatic.com/firebasejs/13.4.0/'; // keep in sync with js/firebase.js
 
 const FILES = [
@@ -125,6 +128,18 @@ self.addEventListener('fetch', (event) => {
   const isAppPage = sameOrigin && new URL('./', self.location).pathname === url.pathname.replace(/index\.html$/, '');
   if (request.mode === 'navigate' && isAppPage) {
     event.respondWith(caches.match('./index.html').then((cached) => cached || fetch(request)));
+    return;
+  }
+  if (sameOrigin && url.pathname.includes('/img/recipes/')) {
+    event.respondWith(
+      caches.open(PHOTOS).then(async (cache) => {
+        const cached = await cache.match(request, { ignoreSearch: true });
+        if (cached) return cached;
+        const response = await fetch(request);
+        if (response.ok) cache.put(request, response.clone());
+        return response;
+      }),
+    );
     return;
   }
   event.respondWith(caches.match(request, { ignoreSearch: sameOrigin }).then((cached) => cached || fetch(request)));
