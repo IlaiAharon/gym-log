@@ -59,6 +59,8 @@
      the bars, so main.js measures and sets --sys-top / --sys-bottom as a fallback. */
   --sys-top: 0px;
   --sys-bottom: 0px;
+  /* Height of the on-screen keyboard where it covers the page (set by main.js). */
+  --kb: 0px;
   --top-clear: max(env(safe-area-inset-top, 0px), var(--sys-top));
   --bottom-clear: max(env(safe-area-inset-bottom, 0px), var(--sys-bottom));
   /* Height taken by the floating nav, so content can scroll clear of it. */
@@ -129,7 +131,7 @@ svg {
 .app {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
-  height: 100dvh;
+  height: calc(100dvh - var(--kb));
   max-width: 430px;
   margin: 0 auto;
 }
@@ -353,6 +355,15 @@ body.has-footer .dock:has(.banner:not([hidden])) {
 
 body.has-footer .toast {
   bottom: calc(var(--bottom-clear) + 88px);
+}
+
+/* Above the keyboard (and the workout keypad bar) while typing. */
+body.kb-open .toast {
+  bottom: calc(var(--kb) + 16px);
+}
+
+body.kb-open.is-typing:has(.keybar) .toast {
+  bottom: calc(var(--kb) + 84px);
 }
 
 .toast.is-visible {
@@ -696,7 +707,11 @@ body.has-footer .toast {
 .sheet {
   width: 100%;
   max-width: 430px;
-  margin: auto auto 0;
+  /* Sits on top of the keyboard when it's open. */
+  margin: auto auto var(--kb);
+  max-height: calc(100dvh - var(--kb) - var(--top-clear) - 12px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 12px var(--gutter) calc(16px + var(--bottom-clear));
   border: 1px solid var(--line);
   border-bottom: 0;
@@ -715,12 +730,17 @@ body.has-footer .toast {
   background: var(--s3);
 }
 
+/* The keyboard already covers the system bar, so no extra room for it. */
+body.kb-open .sheet {
+  padding-bottom: 14px;
+}
+
 .sheet::backdrop {
   background: rgb(0 0 0 / 0.65);
 }
 
 .sheet-tall {
-  height: calc(100dvh - 40px);
+  height: calc(100dvh - var(--kb) - max(40px, var(--top-clear) + 12px));
   flex-direction: column;
 }
 
@@ -1422,7 +1442,7 @@ body.is-typing .wk-footer {
   position: fixed;
   left: 0;
   right: 0;
-  bottom: 0;
+  bottom: var(--kb);
   z-index: 5;
   display: none;
   grid-template-columns: 1fr 1fr 1.2fr;

@@ -37,6 +37,10 @@ const syncEl = document.getElementById('sync');
 const bannerEl = document.getElementById('banner');
 const resumeEl = document.getElementById('resume');
 
+// Fields that open the on-screen keyboard.
+const TEXT_FIELD = 'input:not([type="checkbox"], [type="radio"], [type="range"], [type="button"], [type="submit"]), textarea';
+const isTextField = (el) => Boolean(el?.matches?.(TEXT_FIELD));
+
 // ---------- Clearing Android's status bar and button bar ----------
 // Some Chrome builds draw installed apps under both system bars on Android 15
 // while reporting the safe-area insets as 0. When the window is as tall as the
@@ -46,7 +50,8 @@ const BUTTON_BAR_FALLBACK = 48; // px, Android 3-button navigation bar (48dp)
 const display = { insetTop: 0, insetBottom: 0, maxInsetBottom: 0, underBars: false, top: 0, bottom: 0 };
 
 function fitSystemBars() {
-  if (document.body.classList.contains('is-typing')) return; // the keyboard changes the window height
+  // The keyboard changes the window height, so don't measure while it's up.
+  if (document.body.classList.contains('is-typing') || isTextField(document.activeElement)) return;
   const probe = h('div', {
     style:
       'position:fixed;left:0;top:0;visibility:hidden;pointer-events:none;' +
@@ -93,12 +98,58 @@ window.addEventListener('resize', () => {
 // Hide the bottom nav while a field has the keyboard open, so the field has room.
 document.addEventListener('focusin', (e) => {
   if (e.target.matches?.('.view input')) document.body.classList.add('is-typing');
+  if (!isTextField(e.target)) return;
+  // Number fields: select what's there, so typing replaces it.
+  if (e.target.matches('input[inputmode="decimal"], input[inputmode="numeric"]')) {
+    const field = e.target;
+    setTimeout(() => document.activeElement === field && field.select());
+  }
+  // Wait for the keyboard to finish opening, then make sure the field is visible.
+  setTimeout(revealFocusedField, 350);
 });
 document.addEventListener('focusout', () => {
   setTimeout(() => {
     if (!document.activeElement?.matches?.('.view input')) document.body.classList.remove('is-typing');
   });
 });
+
+// ---------- On-screen keyboard ----------
+// When the app is installed and drawn under Android's system bars, Chrome lays
+// the keyboard over the page instead of shrinking it, so fields near the bottom
+// (and every bottom sheet) end up hidden behind it. Measure how much of the
+// window the keyboard covers and expose it as --kb so the layout can sit above it.
+// Where the browser already shrinks the page for the keyboard, this measures 0.
+
+let keyboardHeight = 0;
+function fitKeyboard() {
+  const vv = window.visualViewport;
+  if (!vv) return;
+  const covered = Math.round(document.documentElement.clientHeight - vv.height - vv.offsetTop);
+  // Small differences are browser bars, not a keyboard. Zoomed in, leave it alone.
+  const next = covered > 120 && vv.scale < 1.05 && isTextField(document.activeElement) ? covered : 0;
+  if (next === keyboardHeight) return;
+  keyboardHeight = next;
+  document.documentElement.style.setProperty('--kb', `${next}px`);
+  document.body.classList.toggle('kb-open', next > 0);
+  if (next) requestAnimationFrame(revealFocusedField);
+}
+window.visualViewport?.addEventListener('resize', fitKeyboard);
+window.visualViewport?.addEventListener('scroll', fitKeyboard);
+document.addEventListener('focusout', () => setTimeout(fitKeyboard, 50));
+
+// Scroll the focused field into view if the keyboard (or anything else) hides it.
+function revealFocusedField() {
+  const field = document.activeElement;
+  if (!isTextField(field)) return;
+  const vv = window.visualViewport;
+  const visibleTop = vv ? vv.offsetTop : 0;
+  const visibleBottom = vv ? vv.offsetTop + vv.height : window.innerHeight;
+  const rect = field.getBoundingClientRect();
+  const keybar = document.body.classList.contains('is-typing') && document.querySelector('.keybar');
+  const margin = keybar ? 84 : 16; // room for the workout's keypad bar
+  if (rect.top >= visibleTop + 8 && rect.bottom <= visibleBottom - margin) return;
+  field.scrollIntoView({ block: 'center', behavior: 'smooth' });
+}
 
 let fb = null; // firebase.js, loaded only when the config is filled in
 let repo = null;
@@ -202,6 +253,10 @@ async function start() {
   window.addEventListener('online', updateSyncBadge);
   window.addEventListener('offline', updateSyncBadge);
   window.addEventListener('hashchange', () => user && renderRoute());
+  window.addEventListener('popstate', (e) => {
+    const index = e.state?.screen;
+    goingBack = typeof index === 'number' && index < screenIndex;
+  });
 }
 
 // ---------- Screens before sign-in ----------
@@ -291,7 +346,7 @@ function showApp() {
     ...VIEWS.filter((v) => v.nav).map((v) =>
       h(
         'a',
-        { class: 'nav-item', href: `#/${v.id}`, dataset: { view: v.id } },
+        { class: 'nav-item', href: `#/${v.id}`, dataset: { view: v.id }, onclick: (e) => tapNav(e, v.id) },
         h('span', { class: 'nav-icon', html: v.icon }),
         h('span', { class: 'nav-label' }, v.label),
       ),
@@ -299,6 +354,13 @@ function showApp() {
   );
   updateFriendDot();
   renderRoute();
+}
+
+// Tapping the tab you're already on scrolls back to the top.
+function tapNav(e, id) {
+  if (currentRoute().id !== id || location.hash !== `#/${id}`) return;
+  e.preventDefault();
+  viewEl.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
 // A dot on Profile while friend requests are waiting.
@@ -321,8 +383,20 @@ function navigate(hash) {
   else location.hash = hash;
 }
 
+// Going back returns to where you were scrolled on that screen.
+// Each history entry is numbered, so a step back can be told from a new screen.
+const scrollSpots = new Map();
+let screenIndex = history.state?.screen ?? 0;
+let goingBack = false;
+
 function renderRoute() {
   if (!repo) return;
+  scrollSpots.set(screenIndex, viewEl.scrollTop);
+  if (typeof history.state?.screen !== 'number') history.replaceState({ ...history.state, screen: screenIndex + 1 }, '');
+  const sameScreen = history.state.screen === screenIndex;
+  screenIndex = history.state.screen;
+  const restoreTo = goingBack || sameScreen ? scrollSpots.get(screenIndex) ?? 0 : 0;
+  goingBack = false;
   const { id, params } = currentRoute();
   const view = VIEWS.find((v) => v.id === id);
   cleanupView?.();
@@ -348,6 +422,7 @@ function renderRoute() {
   viewEl.scrollTop = 0;
   const result = view.module.render(viewEl, ctx);
   cleanupView = typeof result === 'function' ? result : null;
+  if (restoreTo) viewEl.scrollTop = restoreTo;
   updateResumeBar();
 }
 

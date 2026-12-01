@@ -144,6 +144,7 @@ export function addFoodSheet({ repo, date, meal = mealForTime() }) {
         placeholder: 'Search recipes, or name a food',
         maxlength: '60',
         autocomplete: 'off',
+        autocapitalize: 'sentences',
         enterkeyhint: 'search',
         'aria-label': 'Food name',
       });
@@ -424,6 +425,7 @@ export function alertSheet({ repo, alert = null, preset = {} }) {
       value: draft.what || getRecipe(draft.recipeId)?.name || '',
       placeholder: 'For example: protein shake',
       autocomplete: 'off',
+      autocapitalize: 'sentences',
       'aria-label': 'What to eat',
     });
     const recipeLine = h('p', { class: 'field-status' });

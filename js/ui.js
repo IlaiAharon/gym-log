@@ -80,10 +80,56 @@ function openSheet(labelId, build, { fullHeight = false } = {}) {
     dialog.addEventListener('click', (e) => {
       if (e.target === dialog) close(null);
     });
+    swipeToClose(dialog, () => close(null));
     dialog.append(...[build(close)].flat(Infinity).filter((child) => child !== null && child !== undefined && child !== false));
     document.body.append(dialog);
     dialog.showModal();
   });
+}
+
+// Drag a sheet down by its top edge (the handle and title) to close it.
+function swipeToClose(dialog, onClose) {
+  let startY = null;
+  let startTime = 0;
+  let dy = 0;
+  dialog.addEventListener(
+    'touchstart',
+    (e) => {
+      if (e.touches.length !== 1 || dialog.scrollTop > 0) return;
+      if (e.target.closest('input, textarea, select, button, a, .chip-scroll')) return;
+      const y = e.touches[0].clientY;
+      if (y - dialog.getBoundingClientRect().top > 64) return;
+      startY = y;
+      startTime = e.timeStamp;
+      dy = 0;
+      dialog.style.transition = 'none';
+    },
+    { passive: true },
+  );
+  dialog.addEventListener(
+    'touchmove',
+    (e) => {
+      if (startY === null) return;
+      dy = Math.max(0, e.touches[0].clientY - startY);
+      dialog.style.transform = `translateY(${dy}px)`;
+      e.preventDefault();
+    },
+    { passive: false },
+  );
+  const end = (e) => {
+    if (startY === null) return;
+    const flick = dy > 30 && dy / Math.max(1, e.timeStamp - startTime) > 0.5;
+    startY = null;
+    dialog.style.transition = 'transform 0.18s ease';
+    if (dy > 110 || flick) {
+      dialog.style.transform = 'translateY(100%)';
+      setTimeout(onClose, 150);
+    } else {
+      dialog.style.transform = '';
+    }
+  };
+  dialog.addEventListener('touchend', end);
+  dialog.addEventListener('touchcancel', end);
 }
 
 // Text entry sheet. Resolves the trimmed text, or null when cancelled.
@@ -96,6 +142,7 @@ export function promptDialog({ title, label, value = '', confirmLabel, placehold
       placeholder,
       maxlength: '40',
       autocomplete: 'off',
+      autocapitalize: 'sentences',
       enterkeyhint: 'done',
       'aria-label': label,
     });
@@ -156,6 +203,7 @@ export function pickExercise({ title, exercises }) {
         placeholder: 'Search or type a new exercise',
         maxlength: '40',
         autocomplete: 'off',
+        autocapitalize: 'sentences',
         enterkeyhint: 'done',
         'aria-label': 'Exercise name',
       });
@@ -209,38 +257,16 @@ export function toast(message) {
 
 // Bottom-sheet confirmation. Resolves true when the confirm button is tapped.
 export function confirmDialog({ title, body, confirmLabel, cancelLabel = 'Cancel', danger = false }) {
-  return new Promise((resolve) => {
-    const dialog = h(
-      'dialog',
-      { class: 'sheet', 'aria-labelledby': 'sheet-title' },
-      h('h2', { id: 'sheet-title', class: 'sheet-title' }, title),
-      body && h('p', { class: 'sheet-body' }, body),
-      h(
-        'div',
-        { class: 'sheet-actions' },
-        h('button', { class: 'btn btn-quiet', value: 'cancel', type: 'button', onclick: () => close(false) }, cancelLabel),
-        h(
-          'button',
-          { class: danger ? 'btn btn-danger' : 'btn', type: 'button', onclick: () => close(true) },
-          confirmLabel,
-        ),
-      ),
-    );
-    function close(result) {
-      dialog.close();
-      dialog.remove();
-      resolve(result);
-    }
-    dialog.addEventListener('cancel', (e) => {
-      e.preventDefault();
-      close(false);
-    });
-    dialog.addEventListener('click', (e) => {
-      if (e.target === dialog) close(false); // tap on the dimmed backdrop
-    });
-    document.body.append(dialog);
-    dialog.showModal();
-  });
+  return openSheet('sheet-title', (close) => [
+    h('h2', { id: 'sheet-title', class: 'sheet-title' }, title),
+    body && h('p', { class: 'sheet-body' }, body),
+    h(
+      'div',
+      { class: 'sheet-actions' },
+      h('button', { class: 'btn btn-quiet', type: 'button', onclick: () => close(false) }, cancelLabel),
+      h('button', { class: danger ? 'btn btn-danger' : 'btn', type: 'button', onclick: () => close(true) }, confirmLabel),
+    ),
+  ]).then((result) => result === true);
 }
 
 // Number control with large - and + buttons. onChange receives the new value.
