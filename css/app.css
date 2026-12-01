@@ -168,6 +168,15 @@ svg {
   white-space: nowrap;
 }
 
+/* Mini logo, top right of every screen. */
+.topbar-logo {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  margin: 0 -4px 0 0;
+  object-fit: contain;
+}
+
 .sync {
   display: inline-flex;
   align-items: center;
