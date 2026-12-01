@@ -6,7 +6,9 @@ Writes:
                                       filling the canvas. Android's splash screen uses these,
                                       so the glyph sits straight on the black splash with no
                                       square or frame around it. Also used for notifications.
-  icons/logo-maskable-512.png         home-screen icon on Android (black, glyph in safe zone)
+  icons/logo-maskable-512.png         NOT in the manifest on purpose: Chrome draws a maskable icon
+                                      inside a white box on the Android splash. Add it back as
+                                      purpose "maskable" for a cleaner home-screen icon.
   icons/logo-apple-180.png            home-screen icon on iPhone (black, opaque)
 When the logo changes, also rename these files (and update manifest, index.html, sw.js,
 js/reminders.js) so phones fetch the new icon instead of a cached copy.
