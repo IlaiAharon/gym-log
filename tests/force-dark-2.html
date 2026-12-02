@@ -1,0 +1,344 @@
+<!doctype html>
+<!-- Second force-dark test. tests/force-dark.html showed that Samsung Internet's dark
+     mode turns every ordinary white fill grey, even under filter: invert(1). These
+     are the less usual ways left: composited filters, canvas, video, backdrop-filter
+     and fills built from small SVG tiles (small SVG shapes stayed light in test 1). -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark only" />
+    <title>Force-dark test 2</title>
+    <style>
+      @font-face {
+        font-family: 'Barlow';
+        src: url('../fonts/barlow-400.woff2') format('woff2');
+        font-weight: 400;
+      }
+      @font-face {
+        font-family: 'Barlow';
+        src: url('../fonts/barlow-600.woff2') format('woff2');
+        font-weight: 600;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        padding: 16px 16px 40px;
+        background: #000;
+        color: #f5f5f7;
+        font: 15px/1.35 'Barlow', Roboto, system-ui, sans-serif;
+      }
+      h1 {
+        margin: 0 0 4px;
+        font-size: 24px;
+        font-weight: 600;
+      }
+      p {
+        margin: 0 0 14px;
+        color: #8e8e93;
+      }
+      .row {
+        margin-bottom: 14px;
+      }
+      .name {
+        display: block;
+        margin-bottom: 6px;
+        font-size: 14px;
+        color: #8e8e93;
+      }
+      .name b {
+        color: #f5f5f7;
+      }
+      .cta {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        width: 100%;
+        height: 56px;
+        border: 0;
+        border-radius: 28px;
+        padding: 0;
+        font: inherit;
+        font-size: 17px;
+        font-weight: 600;
+      }
+      .cta svg {
+        width: 20px;
+        height: 20px;
+      }
+      .plain {
+        background: #fff;
+        color: #000;
+      }
+
+      /* E1, E2: the invert trick, with the filter moved onto its own GPU layer so it
+         runs after the page is painted (and after any repainting by the browser). */
+      .inv {
+        background: #000;
+        color: #fff;
+        filter: invert(1);
+      }
+      .inv-wc {
+        will-change: filter;
+      }
+      .inv-3d {
+        transform: translateZ(0);
+        will-change: transform;
+      }
+
+      /* E3–E5: the whole button drawn as pixels. */
+      canvas.cta,
+      video.cta {
+        display: block;
+        background: transparent;
+        object-fit: fill;
+      }
+
+      /* E6: invert what is behind (black) to get white; the white label
+         subtracts itself from the white to become black. */
+      .bd {
+        position: relative;
+      }
+      .bd-fill {
+        position: absolute;
+        inset: 0;
+        border-radius: 28px;
+        -webkit-backdrop-filter: invert(1);
+        backdrop-filter: invert(1);
+      }
+      .bd-label {
+        position: relative;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        color: #fff;
+        mix-blend-mode: difference;
+      }
+
+      /* E7: the fill built from 28×28 SVG tiles, label as its own small SVG. */
+      .tiles {
+        position: relative;
+        display: grid;
+        grid-auto-flow: column;
+        grid-template-rows: 28px 28px;
+        justify-content: start;
+        gap: 0;
+      }
+      .tiles svg {
+        display: block;
+      }
+      .tiles .tile-label {
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+      }
+
+      /* E8: an <img> whose file is tiny (34×6) but is drawn full size. */
+      img.cta {
+        display: block;
+      }
+
+      .info {
+        margin-top: 18px;
+        font-size: 12px;
+        color: #8e8e93;
+        word-break: break-word;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Force-dark test 2</h1>
+    <p>Open in Samsung Internet with the phone in dark mode, then screenshot the whole page. Normally every button here is white with black text.</p>
+
+    <div class="row">
+      <span class="name"><b>E0</b> Plain white (for comparison, expected grey)</span>
+      <button class="cta plain" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z" fill="currentColor" /></svg>Start workout</button>
+    </div>
+
+    <div class="row">
+      <span class="name"><b>E1</b> Invert trick on its own layer (will-change)</span>
+      <button class="cta inv inv-wc" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z" fill="currentColor" /></svg>Start workout</button>
+    </div>
+
+    <div class="row">
+      <span class="name"><b>E2</b> Invert trick on its own layer (3D transform)</span>
+      <button class="cta inv inv-3d" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z" fill="currentColor" /></svg>Start workout</button>
+    </div>
+
+    <div class="row">
+      <span class="name"><b>E3</b> Drawn on a canvas</span>
+      <canvas class="cta" data-canvas="gpu" aria-label="Start workout"></canvas>
+    </div>
+
+    <div class="row">
+      <span class="name"><b>E4</b> Drawn on a canvas (software)</span>
+      <canvas class="cta" data-canvas="cpu" aria-label="Start workout"></canvas>
+    </div>
+
+    <div class="row">
+      <span class="name"><b>E5</b> Canvas played as a video</span>
+      <video class="cta" id="video" muted playsinline autoplay aria-label="Start workout"></video>
+    </div>
+
+    <div class="row">
+      <span class="name"><b>E6</b> Backdrop invert with a blended label</span>
+      <div class="cta bd" role="button" tabindex="0">
+        <span class="bd-fill" aria-hidden="true"></span>
+        <span class="bd-label"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z" fill="currentColor" /></svg>Start workout</span>
+      </div>
+    </div>
+
+    <div class="row">
+      <span class="name"><b>E7</b> Built from small SVG tiles</span>
+      <div class="cta tiles" id="tiles" role="button" tabindex="0" aria-label="Start workout"></div>
+    </div>
+
+    <div class="row">
+      <span class="name"><b>E8</b> A tiny image drawn full size</span>
+      <img class="cta" id="tiny" alt="Start workout" />
+    </div>
+
+    <p class="info" id="info"></p>
+
+    <script>
+      const LABEL = 'Start workout';
+      const FONT = "600 17px Barlow, Roboto, sans-serif";
+
+      // White pill, black play icon and label, centred like the app's main button.
+      function drawButton(ctx, w, h) {
+        const r = h / 2;
+        ctx.clearRect(0, 0, w, h);
+        ctx.fillStyle = '#fff';
+        ctx.beginPath();
+        ctx.moveTo(r, 0);
+        ctx.arcTo(w, 0, w, h, r);
+        ctx.arcTo(w, h, 0, h, r);
+        ctx.arcTo(0, h, 0, 0, r);
+        ctx.arcTo(0, 0, w, 0, r);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = '#000';
+        ctx.font = FONT;
+        ctx.textBaseline = 'middle';
+        const icon = 20;
+        const gap = 10;
+        const textW = ctx.measureText(LABEL).width;
+        const x = (w - (icon + gap + textW)) / 2;
+        const s = icon / 24;
+        const y = (h - icon) / 2;
+        ctx.beginPath();
+        ctx.moveTo(x + 7 * s, y + 4.5 * s);
+        ctx.lineTo(x + 7 * s, y + 19.5 * s);
+        ctx.lineTo(x + 19 * s, y + 12 * s);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillText(LABEL, x + icon + gap, h / 2 + 1);
+      }
+
+      function sizeCanvas(canvas, w, h) {
+        const dpr = window.devicePixelRatio || 1;
+        canvas.width = Math.round(w * dpr);
+        canvas.height = Math.round(h * dpr);
+        return dpr;
+      }
+
+      function paintCanvases() {
+        for (const canvas of document.querySelectorAll('canvas[data-canvas]')) {
+          const w = canvas.clientWidth;
+          const h = canvas.clientHeight;
+          const dpr = sizeCanvas(canvas, w, h);
+          const ctx = canvas.getContext('2d', canvas.dataset.canvas === 'cpu' ? { willReadFrequently: true } : {});
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          drawButton(ctx, w, h);
+        }
+      }
+
+      // E5: an off-page canvas streamed into a <video>.
+      function startVideo() {
+        const video = document.getElementById('video');
+        const w = video.clientWidth;
+        const h = video.clientHeight;
+        const src = document.createElement('canvas');
+        const dpr = sizeCanvas(src, w, h);
+        const ctx = src.getContext('2d');
+        const draw = () => {
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          drawButton(ctx, w, h);
+        };
+        draw();
+        if (!src.captureStream) return;
+        video.srcObject = src.captureStream();
+        video.play().catch(() => {});
+        // A still canvas only sends a frame when it changes, so redraw a few times.
+        let n = 0;
+        const timer = setInterval(() => {
+          draw();
+          if (++n > 20) clearInterval(timer);
+        }, 250);
+      }
+
+      // E7: 28×28 tiles. Corner tiles hold a quarter circle; the rest are squares.
+      function buildTiles() {
+        const box = document.getElementById('tiles');
+        const w = Math.floor(box.clientWidth);
+        const T = 28;
+        // Full tiles at both ends for the round caps; the middle takes up the rest.
+        const cols = [T];
+        let left = w - 2 * T;
+        while (left > 0) {
+          cols.push(Math.min(T, left));
+          left -= T;
+        }
+        cols.push(T);
+        const tile = (cw, kind) => {
+          let shape = `<rect width="${cw}" height="${T}" fill="#fff"/>`;
+          if (kind === 'tl') shape = `<path d="M0 ${T}A${T} ${T} 0 0 1 ${T} 0V${T}Z" fill="#fff"/>`;
+          if (kind === 'bl') shape = `<path d="M0 0A${T} ${T} 0 0 0 ${T} ${T}V0Z" fill="#fff"/>`;
+          if (kind === 'tr') shape = `<path d="M0 0A${T} ${T} 0 0 1 ${T} ${T}H0Z" fill="#fff"/>`;
+          if (kind === 'br') shape = `<path d="M0 ${T}A${T} ${T} 0 0 0 ${T} 0H0Z" fill="#fff"/>`;
+          return `<svg width="${cw}" height="${T}" style="width:${cw}px;height:${T}px" viewBox="0 0 ${cw} ${T}" shape-rendering="crispEdges" aria-hidden="true">${shape}</svg>`;
+        };
+        let html = '';
+        cols.forEach((cw, i) => {
+          const first = i === 0;
+          const last = i === cols.length - 1;
+          html += tile(cw, first ? 'tl' : last ? 'tr' : '');
+          html += tile(cw, first ? 'bl' : last ? 'br' : '');
+        });
+        box.innerHTML = html;
+        box.insertAdjacentHTML(
+          'beforeend',
+          `<svg class="tile-label" width="150" height="24" style="width:150px;height:24px" viewBox="0 0 150 24" aria-hidden="true">` +
+            `<path d="M7 6.5v15l12-7.5z" transform="translate(0 -2)" fill="#000"/>` +
+            `<text x="30" y="18" fill="#000" font-family="Barlow, Roboto, sans-serif" font-size="17" font-weight="600">${LABEL}</text></svg>`,
+        );
+      }
+
+      // E8: the SVG file says it is 34×6, the page stretches it to the full button.
+      function tinyImage() {
+        const img = document.getElementById('tiny');
+        const svg =
+          `<svg xmlns='http://www.w3.org/2000/svg' width='34' height='6' viewBox='0 0 340 56' preserveAspectRatio='none'>` +
+          `<rect width='340' height='56' rx='28' fill='#fff'/>` +
+          `<path d='M107 19.5v15l12-7.5z' fill='#000'/>` +
+          `<text x='130' y='34' fill='#000' font-family='Roboto, Arial, sans-serif' font-size='17' font-weight='600'>${LABEL}</text></svg>`;
+        img.src = `data:image/svg+xml,${encodeURIComponent(svg)}`;
+      }
+
+      document.getElementById('info').textContent =
+        `prefers-color-scheme: ${matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'} · ${navigator.userAgent}`;
+
+      document.fonts.load(FONT).finally(() => {
+        paintCanvases();
+        startVideo();
+        buildTiles();
+        tinyImage();
+      });
+    </script>
+  </body>
+</html>
