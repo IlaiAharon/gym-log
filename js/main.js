@@ -1,5 +1,6 @@
 import { firebaseConfig } from '../firebase-config.js';
 import { h, clear, toast, confirmDialog, ICONS, applyLook } from './ui.js';
+import { startPainting } from './paint.js';
 import * as home from './views/home.js';
 import * as split from './views/split.js';
 import * as workout from './views/workout.js';
@@ -34,6 +35,7 @@ const VIEWS = [
 ];
 
 applyLook();
+startPainting();
 
 const titleEl = document.getElementById('title');
 const kickerEl = document.getElementById('kicker');

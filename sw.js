@@ -9,7 +9,7 @@
 // An old app version can run under a newer worker, so keep the messages below
 // ('getVersions', 'useVersion', 'installVersion', 'versions') working the same
 // way in every release.
-const VERSION = 'v26';
+const VERSION = 'v27';
 const CACHE = `gym-log-${VERSION}`;
 // Versions before this one have no version switcher in Settings, so they get
 // a small "Back to newest" bar added (VERSION_BAR below).
@@ -40,6 +40,7 @@ const FILES = [
   './js/repo.js',
   './js/logic.js',
   './js/ui.js',
+  './js/paint.js',
   './js/stats.js',
   './js/charts.js',
   './js/social.js',

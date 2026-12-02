@@ -19,6 +19,13 @@ if (look) {
   if (look === 'violet') document.documentElement.dataset.look = 'violet';
   else delete document.documentElement.dataset.look;
 }
+// ?paint=on draws the main buttons on a canvas, as in Samsung Internet (js/paint.js); ?paint=off stops it.
+const paint = new URLSearchParams(location.search).get('paint');
+if (paint === 'on') {
+  localStorage.setItem('paint', 'on');
+  // The app checked before this module ran, so start it here too (it only starts once).
+  import('../js/paint.js').then((m) => m.startPainting());
+} else if (paint === 'off') localStorage.removeItem('paint');
 
 export function createFirestoreStore() {
   const store = createMemoryStore(JSON.parse(localStorage.getItem(DATA_KEY) || '{}'));
