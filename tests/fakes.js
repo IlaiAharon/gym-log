@@ -2,10 +2,23 @@
 // real app can be tested without a Google account. Data is kept in
 // localStorage so it survives reloads, like Firestore's offline cache.
 import { createMemoryStore } from './memory-store.js';
+import { demoSnapshot } from './demo-data.js';
 
 const DATA_KEY = 'gymlog-test-data';
 const SIGNED_OUT_KEY = 'gymlog-test-signed-out';
 const user = { uid: 'test-user', displayName: 'Test Lifter', email: 'test@example.com' };
+
+// tests/app.html?demo starts from the sample account in demo-data.js (?demo=workout: with a workout in progress).
+const demo = new URLSearchParams(location.search).get('demo');
+if (demo !== null) localStorage.setItem(DATA_KEY, JSON.stringify(demoSnapshot(new Date(), { active: demo === 'workout' })));
+// ?look=violet or ?look=white picks Settings › Look before the app starts.
+const look = new URLSearchParams(location.search).get('look');
+if (look) {
+  localStorage.setItem('look', look);
+  // The app has already applied the stored look by the time this module loads.
+  if (look === 'violet') document.documentElement.dataset.look = 'violet';
+  else delete document.documentElement.dataset.look;
+}
 
 export function createFirestoreStore() {
   const store = createMemoryStore(JSON.parse(localStorage.getItem(DATA_KEY) || '{}'));

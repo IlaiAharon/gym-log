@@ -1,10 +1,11 @@
 // Live workout logging: #/workout shows the unfinished workout.
-// Time / Volume / Sets and a progress bar at the top, one card per exercise
+// Time / Volume / Sets tiles and a progress bar at the top, one card per exercise
 // with its set table (Set, Previous, Kg, Reps, done), Finish within thumb reach.
+// The next set to do has a violet edge.
 // While a number is being typed, keypad keys (- / + / Next) sit above the keyboard.
 // The screen works on its own copy of the workout and saves it shortly after
 // each change, so typing never fights with incoming updates.
-import { h, clear, ICONS, toast, confirmDialog, actionSheet, pickExercise } from '../ui.js';
+import { h, clear, ICONS, toast, confirmDialog, actionSheet, pickExercise, formatCompact } from '../ui.js';
 import {
   parseReps,
   parseKg,
@@ -95,19 +96,30 @@ export function render(el, { repo, navigate }) {
   // ---------- Stats ----------
 
   const isToday = w.date === dateKey();
-  const timeValue = h('span', { class: 'wk-stat-value' });
-  const volumeValue = h('span', { class: 'wk-stat-value' });
-  const setsValue = h('span', { class: 'wk-stat-value' });
-  const stat = (label, value) => h('div', {}, value, h('span', { class: 'wk-stat-label' }, label));
+  const timeValue = h('span', { class: 'metric metric-tile' });
+  const volumeValue = h('span', { class: 'metric metric-tile' });
+  const setsValue = h('span', { class: 'metric metric-tile' });
+  const setMetric = (el, value, unit) => el.replaceChildren(String(value), unit ? h('small', {}, unit) : '');
+  const stat = (icon, label, value) =>
+    h('div', { class: 'tile' }, h('div', { class: 'tile-top' }, h('span', { class: 'tile-icon', html: icon })), value, h('p', { class: 'caption' }, label));
   const progressFill = h('span', { class: 'progress-fill' });
 
   function updateStats() {
     const { done, total } = countSets(w);
     let volume = 0;
     for (const ex of w.exercises) for (const s of ex.sets) if (s.done) volume += s.kg * s.reps;
-    volumeValue.textContent = `${Math.round(volume).toLocaleString('en-GB')} kg`;
-    setsValue.textContent = `${done} / ${total}`;
+    setMetric(volumeValue, formatCompact(volume), 'kg');
+    setMetric(setsValue, done, `/${total}`);
+    volumeValue.setAttribute('aria-label', `${Math.round(volume)} kg`);
+    setsValue.setAttribute('aria-label', `${done} of ${total} sets`);
     progressFill.style.setProperty('--progress', `${total ? (done / total) * 100 : 0}%`);
+    markCurrent();
+  }
+
+  // The next set to do, across the whole workout.
+  function markCurrent() {
+    list.querySelector('.set-row.is-current')?.classList.remove('is-current');
+    list.querySelector('.set-row:not(.is-done)')?.classList.add('is-current');
   }
   // A running clock for today's workout; past workouts show their date.
   const pad = (n) => String(n).padStart(2, '0');
@@ -152,11 +164,10 @@ export function render(el, { repo, navigate }) {
       h(
         'div',
         { class: 'exercise-head' },
-        h('span', { class: 'num', 'aria-hidden': 'true' }, String(exIndex + 1)),
         h(
           'div',
           { class: 'exercise-titles' },
-          h('h2', { class: 'exercise-name' }, ex.name),
+          h('h2', { class: 'exercise-name' }, ex.name, complete ? h('span', { class: 'exercise-done', html: ICONS.check, 'aria-label': 'Done' }) : null),
           h('p', { class: 'exercise-last' }, last ? `Last time ${formatDayMonth(last.date)}` : 'First time logging this'),
         ),
         h('button', {
@@ -437,7 +448,13 @@ export function render(el, { repo, navigate }) {
     h(
       'section',
       { class: 'page workout' },
-      h('div', { class: 'wk-stats' }, stat(isToday ? 'Time' : 'Date', timeValue), stat('Volume', volumeValue), stat('Sets', setsValue)),
+      h(
+        'div',
+        { class: 'tiles wk-stats' },
+        stat(isToday ? ICONS.clock : ICONS.calendar, isToday ? 'Time' : 'Date', timeValue),
+        stat(ICONS.weight, 'Volume', volumeValue),
+        stat(ICONS.layers, 'Sets', setsValue),
+      ),
       h('div', { class: 'progress', 'aria-hidden': 'true' }, progressFill),
       list,
       h(

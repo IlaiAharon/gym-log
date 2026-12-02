@@ -132,7 +132,7 @@ function programDay(day, index) {
     h(
       'div',
       { class: 'program-day-head' },
-      h('span', { class: 'stripe', style: `--swatch:${color.bg}`, 'aria-hidden': 'true' }),
+      h('span', { class: 'day-dot', style: `--swatch:${color.bg}`, 'aria-hidden': 'true' }),
       h('span', { class: 'day-text' }, h('span', { class: 'day-name' }, day.name), h('span', { class: 'day-meta' }, day.focus)),
     ),
     h(

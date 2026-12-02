@@ -1,4 +1,4 @@
-import { h, clear, stepper, toast, actionSheet, confirmDialog, ICONS } from '../ui.js';
+import { h, clear, stepper, toast, actionSheet, confirmDialog, ICONS, currentLook, setLook } from '../ui.js';
 
 export const title = 'Settings';
 export const kicker = 'Account and app';
@@ -72,6 +72,35 @@ export function render(el, { repo, user, signOut, checkForUpdate, onVersionsChan
     switchVersion(picked);
   };
 
+  // Look: white or violet buttons.
+  const LOOKS = [
+    { id: 'white', name: 'White', detail: 'White buttons' },
+    { id: 'violet', name: 'Violet', detail: 'Violet buttons. Try it if buttons look washed out.' },
+  ];
+  const lookList = h('div', { class: 'option-list look-list', role: 'radiogroup', 'aria-label': 'Look' });
+  const drawLooks = () =>
+    clear(lookList).append(
+      ...LOOKS.map((look) =>
+        h(
+          'button',
+          {
+            class: 'option',
+            type: 'button',
+            role: 'radio',
+            'aria-checked': String(currentLook() === look.id),
+            onclick: () => {
+              setLook(look.id);
+              drawLooks();
+            },
+          },
+          h('span', { class: `look-swatch is-${look.id}`, 'aria-hidden': 'true' }),
+          h('span', { class: 'option-name' }, look.name),
+          h('span', { class: 'option-detail' }, look.detail),
+        ),
+      ),
+    );
+  drawLooks();
+
   const storageText = h('p', { class: 'row-detail' }, 'Checking…');
   const protectButton = h(
     'button',
@@ -116,6 +145,13 @@ export function render(el, { repo, user, signOut, checkForUpdate, onVersionsChan
         h('h2', { class: 'group-title' }, 'Weekly goal'),
         h('p', { class: 'row-detail' }, 'How many workouts you aim for each week, Sunday to Saturday.'),
         goal,
+      ),
+      h(
+        'div',
+        { class: 'group' },
+        h('h2', { class: 'group-title' }, 'Look'),
+        h('p', { class: 'row-detail' }, 'If your phone’s dark mode makes the white buttons look grey, pick Violet.'),
+        lookList,
       ),
       h('div', { class: 'group' }, h('h2', { class: 'group-title' }, 'Offline data'), storageText, protectButton),
       h(

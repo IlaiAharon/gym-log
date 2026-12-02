@@ -56,11 +56,109 @@ export const ICONS = {
   back: svg('<path d="m15 6-6 6 6 6"/>'),
   play: svg('<path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/>'),
   food: svg('<path d="M7 3v7a2 2 0 0 0 4 0V3M9 12v9"/><path d="M17 21V3c-2.2 1-3.5 3.6-3.5 7v3H17"/>'),
+  layers: svg('<path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/>'),
+  weight: svg('<path d="M6.5 8h11l2.5 12H4z"/><circle cx="12" cy="5.5" r="2.5"/>'),
+  clock: svg('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>'),
+  calendar: svg('<rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M8 3v4M16 3v4M3.5 10h17"/>'),
+  scale: svg('<rect x="3.5" y="3.5" width="17" height="17" rx="4"/><path d="M8.5 9a5 5 0 0 1 7 0M12 9.5l1.5-2"/>'),
+  flame: svg('<path d="M12 21c-4 0-6.5-2.7-6.5-6.2 0-3.6 3-5.6 3.6-9.3 2.4 1.3 3.6 3.6 3.6 5.6 1-.6 1.6-1.8 1.7-3 2 1.6 4.1 4 4.1 6.7 0 3.5-2.5 6.2-6.5 6.2z"/>'),
+  trophy: svg('<path d="M7.5 4h9v5a4.5 4.5 0 0 1-9 0z"/><path d="M7.5 6H4.5a3 3 0 0 0 3 4M16.5 6h3a3 3 0 0 1-3 4M12 13.5V17M8.5 20h7l-1-3h-5z"/>'),
   star: svg('<path d="m12 3.5 2.6 5.3 5.9.9-4.2 4.1 1 5.8L12 16.8l-5.3 2.8 1-5.8-4.2-4.1 5.9-.9z"/>'),
   starFill: svg('<path d="m12 3.5 2.6 5.3 5.9.9-4.2 4.1 1 5.8L12 16.8l-5.3 2.8 1-5.8-4.2-4.1 5.9-.9z" fill="currentColor"/>'),
   bell: svg('<path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9"/><path d="M10 20a2.2 2.2 0 0 0 4 0"/>'),
 };
 
+
+// ---------- Look (Settings › Look) ----------
+// White: white buttons and light fills, the default. Violet: violet buttons and
+// mid-grey fills, for phones whose dark mode lightens light fills.
+
+const LOOK_KEY = 'look';
+
+export function currentLook() {
+  try {
+    return localStorage.getItem(LOOK_KEY) === 'violet' ? 'violet' : 'white';
+  } catch {
+    return 'white';
+  }
+}
+
+export function applyLook(look = currentLook()) {
+  if (look === 'violet') document.documentElement.dataset.look = 'violet';
+  else delete document.documentElement.dataset.look;
+}
+
+export function setLook(look) {
+  try {
+    localStorage.setItem(LOOK_KEY, look);
+  } catch {
+    // Private mode: the look still changes for now.
+  }
+  applyLook(look);
+}
+
+// ---------- Numbers and cards (one template for every widget) ----------
+
+// 12400 -> '12.4k', 950 -> '950', 1250000 -> '1.3M'.
+export function formatCompact(n) {
+  const abs = Math.abs(n);
+  if (abs >= 1e6) return `${(n / 1e6).toFixed(abs >= 1e7 ? 0 : 1).replace(/\.0$/, '')}M`;
+  if (abs >= 1e4) return `${(n / 1e3).toFixed(abs >= 1e5 ? 0 : 1).replace(/\.0$/, '')}k`;
+  if (abs >= 1e3) return `${(n / 1e3).toFixed(1).replace(/\.0$/, '')}k`;
+  return String(Math.round(n * 10) / 10);
+}
+
+// A big number with a small grey unit: metric('41.2k', 'kg').
+export function metric(value, unit = '', { size = '' } = {}) {
+  return h('span', { class: size ? `metric metric-${size}` : 'metric' }, String(value), unit ? h('small', {}, unit) : null);
+}
+
+// '+12%' in green, '−8%' in coral, '0%' in grey. null -> nothing.
+// invert: a fall is good (body weight on a cutting goal). suffix: '%' or ' kg'.
+// neutral: grey whatever the sign (no goal to judge it by).
+export function deltaBadge(value, { suffix = '%', invert = false, digits = 0, neutral = false } = {}) {
+  if (value === null || value === undefined || Number.isNaN(value)) return null;
+  const rounded = Number(value.toFixed(digits));
+  const tone = rounded === 0 || neutral ? 'flat' : (rounded > 0) !== invert ? 'up' : 'down';
+  const sign = rounded > 0 ? '+' : rounded < 0 ? '−' : '';
+  return h('span', { class: `delta is-${tone}` }, `${sign}${Math.abs(rounded)}${suffix}`);
+}
+
+// Grey pill with an optional icon: chip(ICONS.clock, '~45 min').
+export function chip(icon, text, { cls = '' } = {}) {
+  return h('span', { class: `chip-meta ${cls}`.trim() }, icon ? h('span', { class: 'chip-icon', html: icon }) : null, text);
+}
+
+// Small square stat: icon top left, delta top right, number, caption.
+export function statTile({ icon, value, unit = '', label, delta = null }) {
+  return h(
+    'div',
+    { class: 'tile' },
+    h('div', { class: 'tile-top' }, icon ? h('span', { class: 'tile-icon', html: icon }) : h('span'), delta),
+    metric(value, unit, { size: 'tile' }),
+    h('p', { class: 'caption' }, label),
+  );
+}
+
+// The card template: icon + title (+ meta and a chevron when it links somewhere),
+// then optionally a big value with its delta and a muted line, then the body.
+export function widget({ icon, title, meta = null, href = null, value = null, unit = '', delta = null, sub = null, body = null, cls = '', label = null }) {
+  return h(
+    href ? 'a' : 'section',
+    { class: `card widget ${href ? 'is-link' : ''} ${cls}`.trim(), href, 'aria-label': label ?? undefined },
+    h(
+      'div',
+      { class: 'w-head' },
+      icon ? h('span', { class: 'w-icon', html: icon }) : null,
+      h('h2', { class: 'w-title' }, title),
+      meta ? h('span', { class: 'w-meta' }, meta) : null,
+      href ? h('span', { class: 'w-chev', html: ICONS.chevron }) : null,
+    ),
+    value !== null ? h('div', { class: 'w-value' }, metric(value, unit), delta) : null,
+    sub ? h('p', { class: 'w-sub' }, sub) : null,
+    body,
+  );
+}
 
 // Opens a bottom sheet. build(close) returns its content; close(value) resolves the promise.
 function openSheet(labelId, build, { fullHeight = false } = {}) {

@@ -1,5 +1,6 @@
-// Hand-drawn SVG charts for the Profile: gym-days grid, body-part radar and
-// strength line. No chart library, so they work offline with nothing extra to cache.
+// Hand-drawn SVG charts: gym-days grid, body-part radar, strength line and the
+// Home sparkline and week bars. No chart library, so they work offline with
+// nothing extra to cache. Grey only; violet marks the selected point or today.
 import { parseDateKey } from './logic.js';
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -134,7 +135,7 @@ export function radar({ axes, compare = null, selected = null, label, onSelect }
 
 const W = 340;
 const H = 190;
-const PAD = { left: 40, right: 12, top: 14, bottom: 26 };
+const PAD = { left: 10, right: 12, top: 14, bottom: 26 };
 
 function niceTicks(min, max, count = 4) {
   const span = max - min || 1;
@@ -186,14 +187,9 @@ export function lineChart({ points, selected = null, label, onSelect, unit = 'kg
     'svg',
     { class: 'line-chart', viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': label },
     s('defs', {}, s('linearGradient', { id: 'line-fill', x1: 0, y1: 0, x2: 0, y2: 1 }, s('stop', { offset: '0%', class: 'line-fill-top' }), s('stop', { offset: '100%', class: 'line-fill-bottom' }))),
-    ticks.map((v) => [
-      s('line', { class: 'line-grid', x1: PAD.left, x2: W - PAD.right, y1: y(v), y2: y(v) }),
-      s('text', { class: 'line-axis', x: PAD.left - 6, y: y(v) + 4, 'text-anchor': 'end' }, `${v}`),
-    ]),
     months.filter((_, i) => i % every === 0).map((m) =>
       s('text', { class: 'line-axis', x: x(m.getTime()), y: H - 8, 'text-anchor': 'middle' }, MONTHS[m.getMonth()]),
     ),
-    s('text', { class: 'line-axis', x: PAD.left - 6, y: PAD.top - 4, 'text-anchor': 'end' }, unit),
     goal !== null && [
       s('line', { class: 'line-goal', x1: PAD.left, x2: W - PAD.right, y1: y(goal), y2: y(goal) }),
       s('text', { class: 'line-goal-label', x: W - PAD.right - 2, y: y(goal) - 5, 'text-anchor': 'end' }, 'Goal'),
@@ -202,12 +198,14 @@ export function lineChart({ points, selected = null, label, onSelect, unit = 'kg
     points.length > 1 && s('path', { class: 'line-path', d: line }),
     selected !== null && s('line', { class: 'line-cursor', x1: xy[selected][0], x2: xy[selected][0], y1: PAD.top, y2: H - PAD.bottom }),
     points.map((p, i) =>
-      s('circle', {
-        class: ['line-dot', p.pr && 'is-pr', selected === i && 'is-selected'].filter(Boolean).join(' '),
-        cx: xy[i][0],
-        cy: xy[i][1],
-        r: selected === i ? 6 : p.pr ? 4.5 : 3,
-      }),
+      i === selected || i === points.length - 1
+        ? s('circle', {
+            class: ['line-dot', selected === i && 'is-selected', i === points.length - 1 && 'is-last'].filter(Boolean).join(' '),
+            cx: xy[i][0],
+            cy: xy[i][1],
+            r: selected === i ? 6 : 4.5,
+          })
+        : null,
     ),
     s('rect', {
       class: 'line-hit',
@@ -219,4 +217,65 @@ export function lineChart({ points, selected = null, label, onSelect, unit = 'kg
     }),
   );
   return svg;
+}
+
+// ---------- Home: sparkline and week bars ----------
+
+// Area sparkline with no axes that runs to the card's edges (the card sets the
+// negative margins). Dot on the last point. goal: optional dashed line.
+export function areaSpark({ values, goal = null, label }) {
+  const w = 300;
+  const h = 74;
+  const all = goal === null ? values : [...values, goal];
+  const lo = Math.min(...all);
+  const hi = Math.max(...all);
+  const span = hi - lo || 1;
+  const END = 0.9; // the line stops short of the right edge so its last dot shows
+  const x = (i) => round(values.length > 1 ? (i / (values.length - 1)) * w * END : w * END);
+  const y = (v) => round(h - 8 - ((v - lo) / span) * (h - 26));
+  const pts = values.map((v, i) => [x(i), y(v)]);
+  const line = pts.map(([px, py], i) => `${i ? 'L' : 'M'}${px},${py}`).join('');
+  const last = pts[pts.length - 1];
+  const wrap = document.createElement('div');
+  wrap.className = 'spark';
+  wrap.setAttribute('role', 'img');
+  wrap.setAttribute('aria-label', label);
+  wrap.append(
+    s(
+      'svg',
+      { viewBox: `0 0 ${w} ${h}`, preserveAspectRatio: 'none', 'aria-hidden': 'true' },
+      s('defs', {}, s('linearGradient', { id: 'spark-fill', x1: 0, y1: 0, x2: 0, y2: 1 }, s('stop', { offset: '0%', class: 'spark-fill-top' }), s('stop', { offset: '100%', class: 'spark-fill-bottom' }))),
+      values.length > 1 && s('path', { class: 'spark-area', d: `${line}L${last[0]},${h}L0,${h}Z` }),
+      goal !== null && s('path', { class: 'spark-goal', d: `M0,${y(goal)}H${w}` }),
+      values.length > 1 && s('path', { class: 'spark-line', d: line }),
+    ),
+  );
+  // The SVG stretches sideways, so the round dot is drawn in HTML.
+  const dot = document.createElement('i');
+  dot.className = 'spark-dot';
+  dot.style.left = `calc(${(last[0] / w) * 100}% - 4.5px)`;
+  dot.style.top = `${last[1] - 4.5}px`;
+  wrap.append(dot);
+  return wrap;
+}
+
+// Seven bars, value above and day letter below; today's letter in violet.
+export function barsWeek({ values, letters, todayIndex, label }) {
+  const max = Math.max(...values, 1);
+  const wrap = document.createElement('div');
+  wrap.className = 'bars';
+  wrap.setAttribute('role', 'img');
+  wrap.setAttribute('aria-label', label);
+  values.forEach((v, i) => {
+    const bar = document.createElement('div');
+    bar.className = i === todayIndex ? 'bar is-today' : 'bar';
+    bar.innerHTML = v
+      ? `<b>${v}</b><i style="height:${Math.max(8, Math.round((v / max) * 56))}px"></i>`
+      : '<i class="is-zero"></i>';
+    const letter = document.createElement('span');
+    letter.textContent = letters[i];
+    bar.append(letter);
+    wrap.append(bar);
+  });
+  return wrap;
 }

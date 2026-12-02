@@ -41,6 +41,13 @@ import {
   validUsername,
   mostTrainedExercise,
   splitBalance,
+  workoutVolume,
+  periodTotals,
+  deltaPct,
+  weeklyVolume,
+  weekSets,
+  typicalDuration,
+  recentDays,
 } from '../js/stats.js';
 import {
   suggestTargets,
@@ -949,6 +956,63 @@ await test('push sync: copies alerts for the server only while a phone is signed
   assertEqual(Object.keys(pushStore.data.alerts), ['test-1'], 'turned off: copy removed');
   push.stop();
 });
+
+// ---------- Home dashboard ----------
+
+{
+  const set = (kg, reps, done = true) => ({ kg, reps, done });
+  const wk = (date, sets, extra = {}) => ({ id: date + (extra.dayId ?? ''), date, status: 'done', dayId: 'd1', exercises: [{ exId: 'e', sets }], ...extra });
+  const list = [
+    wk('2026-12-02', [set(100, 5), set(100, 5), set(50, 10, false)], { startedAt: 0, finishedAt: 50 * 60000 }), // Wed, today
+    wk('2026-11-30', [set(60, 10)], { startedAt: 0, finishedAt: 40 * 60000 }), // Mon
+    wk('2026-11-24', [set(80, 5), set(80, 5)], { startedAt: 0, finishedAt: 60 * 60000 }), // last Tue
+    wk('2026-11-01', [set(10, 10)], { startedAt: 0, finishedAt: 3 * 60000 }), // too short to count for duration
+    { id: 'x', date: '2026-12-01', status: 'active', dayId: 'd1', exercises: [{ exId: 'e', sets: [set(500, 5)] }] },
+  ];
+
+  await test('workoutVolume counts ticked sets only', () => {
+    assertEqual(workoutVolume(list[0]), 1000);
+  });
+
+  await test('periodTotals sums finished workouts in the window', () => {
+    assertEqual(periodTotals(list, 7, '2026-12-02'), { workouts: 2, sets: 3, volume: 1600 });
+    assertEqual(periodTotals(list, 30, '2026-12-02'), { workouts: 3, sets: 5, volume: 2400 });
+    assertEqual(periodTotals(list, 30, '2026-11-02'), { workouts: 1, sets: 1, volume: 100 });
+  });
+
+  await test('deltaPct', () => {
+    assertEqual(deltaPct(120, 100), 20);
+    assertEqual(deltaPct(90, 120), -25);
+    assertEqual(deltaPct(5, 0), null);
+  });
+
+  await test('weeklyVolume: rolling 7-day stretches ending today', () => {
+    const weeks = weeklyVolume(list, 3, '2026-12-02');
+    assertEqual(weeks.map((w) => w.end), ['2026-11-18', '2026-11-25', '2026-12-02']);
+    assertEqual(weeks.map((w) => w.volume), [0, 800, 1600]);
+  });
+
+  await test('weekSets: per day this week and the same stretch of last week', () => {
+    const week = weekSets(list, '2026-12-02');
+    assertEqual(week.perDay, [0, 1, 0, 2, 0, 0, 0]);
+    assertEqual([week.total, week.lastWeek, week.todayIndex], [3, 2, 3]);
+  });
+
+  await test('typicalDuration averages recent finished workouts of the day', () => {
+    assertEqual(typicalDuration(list, 'd1'), 50);
+    assertEqual(typicalDuration(list, 'd1', 1), 50);
+    assertEqual(typicalDuration(list, 'other'), null);
+  });
+
+  await test('recentDays marks trained days and today', () => {
+    const days = recentDays(list, 3, '2026-12-02');
+    assertEqual(days, [
+      { key: '2026-11-30', trained: true, isToday: false },
+      { key: '2026-12-01', trained: false, isToday: false },
+      { key: '2026-12-02', trained: true, isToday: true },
+    ]);
+  });
+}
 
 // ---------- Report ----------
 const failed = results.filter((r) => !r.ok);

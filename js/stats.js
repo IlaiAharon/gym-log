@@ -382,6 +382,83 @@ export function achievements({ workouts, catalog, streak, prEvents, radar }) {
   });
 }
 
+// ---------- Home dashboard ----------
+
+// kg × reps over the ticked sets of a workout.
+export function workoutVolume(workout) {
+  let total = 0;
+  for (const ex of workout.exercises ?? []) {
+    for (const set of doneSetsOf(ex)) if (set.kg > 0 && set.reps > 0) total += set.kg * set.reps;
+  }
+  return Math.round(total);
+}
+
+// Finished workouts, ticked sets and volume (kg) in the `days` days ending on
+// `endKey` (inclusive).
+export function periodTotals(workouts, days, endKey = dateKey()) {
+  const from = addDays(endKey, -(days - 1));
+  const total = { workouts: 0, sets: 0, volume: 0 };
+  for (const w of finished(workouts)) {
+    if (w.date < from || w.date > endKey) continue;
+    total.workouts += 1;
+    total.sets += workoutSetCount(w);
+    total.volume += workoutVolume(w);
+  }
+  return total;
+}
+
+// Percent change from `before` to `now`, rounded. null when there's nothing to compare with.
+export function deltaPct(now, before) {
+  if (!(before > 0)) return null;
+  return Math.round(((now - before) / before) * 100);
+}
+
+// Volume of each 7-day stretch, oldest first, the last one ending today.
+export function weeklyVolume(workouts, weeks = 8, todayKey = dateKey()) {
+  return Array.from({ length: weeks }, (_, i) => {
+    const end = addDays(todayKey, -7 * (weeks - 1 - i));
+    return { end, volume: periodTotals(workouts, 7, end).volume };
+  });
+}
+
+// Ticked sets per day of this week, Sunday first, and the same stretch of last
+// week (Sunday to today's weekday) to compare with.
+export function weekSets(workouts, todayKey = dateKey()) {
+  const sunday = weekStart(todayKey);
+  const perDay = Array(7).fill(0);
+  let lastWeek = 0;
+  const lastSunday = addDays(sunday, -7);
+  const lastSameDay = addDays(todayKey, -7);
+  for (const w of finished(workouts)) {
+    const sets = workoutSetCount(w);
+    if (w.date >= sunday && w.date <= addDays(sunday, 6)) perDay[parseDateKey(w.date).getDay()] += sets;
+    else if (w.date >= lastSunday && w.date <= lastSameDay) lastWeek += sets;
+  }
+  return { perDay, total: perDay.reduce((a, b) => a + b, 0), lastWeek, todayIndex: parseDateKey(todayKey).getDay() };
+}
+
+// Average minutes of the last `count` finished workouts of this day, or null.
+// Workouts under 5 minutes or over 4 hours (left running) don't count.
+export function typicalDuration(workouts, dayId, count = 3) {
+  const minutes = finished(workouts)
+    .filter((w) => w.dayId === dayId && Number.isFinite(w.startedAt) && Number.isFinite(w.finishedAt))
+    .sort((a, b) => b.date.localeCompare(a.date) || b.finishedAt - a.finishedAt)
+    .map((w) => (w.finishedAt - w.startedAt) / 60000)
+    .filter((m) => m >= 5 && m <= 240)
+    .slice(0, count);
+  if (!minutes.length) return null;
+  return Math.round(minutes.reduce((a, b) => a + b, 0) / minutes.length);
+}
+
+// The last `days` days, oldest first: [{ key, trained, isToday }].
+export function recentDays(workouts, days = 30, todayKey = dateKey()) {
+  const trained = new Set(finished(workouts).map((w) => w.date));
+  return Array.from({ length: days }, (_, i) => {
+    const key = addDays(todayKey, -(days - 1 - i));
+    return { key, trained: trained.has(key), isToday: key === todayKey };
+  });
+}
+
 // ---------- Everything the Profile shows ----------
 
 export function computeStats({ workouts, catalog = {}, weeklyGoal = 3, todayKey = dateKey() }) {

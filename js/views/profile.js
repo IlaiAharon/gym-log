@@ -1,6 +1,6 @@
 // Profile: #/profile is yours, #/profile/{uid} a friend's summary, #/add/{username}
 // opens an invite link. Your own sections are computed on the phone and work offline.
-import { h, clear, ICONS, toast, confirmDialog, actionSheet, openSheet } from '../ui.js';
+import { h, clear, ICONS, toast, confirmDialog, actionSheet, openSheet, statTile } from '../ui.js';
 import { dateKey, addDays, formatShortDate, formatDayMonth, formatKg } from '../logic.js';
 import {
   BODY_PARTS,
@@ -73,8 +73,8 @@ function sectionTitle(text, extra) {
 function statTiles(items) {
   return h(
     'div',
-    { class: 'stat-tiles' },
-    items.map(([value, label]) => h('div', { class: 'stat-tile' }, h('span', { class: 'stat-value' }, value), h('span', { class: 'stat-label' }, label))),
+    { class: 'tiles profile-tiles' },
+    items.map(([icon, value, unit, label]) => statTile({ icon, value, unit, label })),
   );
 }
 
@@ -83,6 +83,7 @@ function rankChip(power, onClick) {
   return h(
     onClick ? 'button' : 'span',
     { class: `rank-chip rank-${rank.index}`, type: onClick ? 'button' : undefined, onclick: onClick, 'aria-label': `${rank.name} rank, power level ${number(power)}` },
+    h('span', { class: 'rank-icon', html: ICONS.trophy }),
     h('span', { class: 'rank-name' }, rank.name),
     h('span', { class: 'rank-power' }, number(power)),
   );
@@ -736,9 +737,9 @@ function ownProfile(view, ctx) {
     { class: 'profile' },
     header,
     statTiles([
-      [String(stats.streak.current), 'week streak'],
-      [String(stats.streak.best), 'best streak'],
-      [number(stats.totalWorkouts), plural(stats.totalWorkouts, 'workout').replace(/^\S+ /, '')],
+      [ICONS.flame, String(stats.streak.current), 'wk', 'Streak'],
+      [ICONS.trophy, String(stats.streak.best), 'wk', 'Best streak'],
+      [ICONS.dumbbell, number(stats.totalWorkouts), '', stats.totalWorkouts === 1 ? 'Workout' : 'Workouts'],
     ]),
     sectionTitle('Gym days'),
     gymDays(view, {
@@ -821,9 +822,9 @@ function friendProfile(view, ctx, uid) {
       h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'More', html: ICONS.more, onclick: more }),
     ),
     statTiles([
-      [String(p.streak?.current ?? 0), 'week streak'],
-      [String(weekNow.workouts), 'this week'],
-      [number(p.totalWorkouts ?? 0), 'workouts'],
+      [ICONS.flame, String(p.streak?.current ?? 0), 'wk', 'Streak'],
+      [ICONS.calendar, String(weekNow.workouts), '', 'This week'],
+      [ICONS.dumbbell, number(p.totalWorkouts ?? 0), '', p.totalWorkouts === 1 ? 'Workout' : 'Workouts'],
     ]),
     sectionTitle('Gym days'),
     gymDays(view, { setsOn: (k) => p.days?.[k], todayKey: mine.todayKey, yearWorkouts: p.yearWorkouts ?? Object.keys(p.days ?? {}).length }),

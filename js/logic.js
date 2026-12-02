@@ -50,15 +50,17 @@ export function formatDayMonth(key) {
 }
 
 // ---------- Day colours (no red or green: those mean worse and better) ----------
-// Mid-tone or darker, so phone-wide dark modes don't flip them (see app.css).
+// Muted, so they tag a day without competing with violet ("now"), and mid-tone
+// or darker, so phone-wide dark modes don't flip them (see app.css). The ids
+// are what's stored; the shades can change freely.
 
 export const DAY_COLORS = [
-  { id: 'yellow', name: 'Gold', bg: '#c99a1c', fg: '#fff' },
-  { id: 'blue', name: 'Blue', bg: '#1d58d6', fg: '#fff' },
-  { id: 'silver', name: 'Slate', bg: '#6b7585', fg: '#fff' },
-  { id: 'violet', name: 'Purple', bg: '#7e22ce', fg: '#fff' },
-  { id: 'orange', name: 'Orange', bg: '#d9560f', fg: '#fff' },
-  { id: 'teal', name: 'Teal', bg: '#0f9488', fg: '#fff' },
+  { id: 'yellow', name: 'Gold', bg: '#a8904e', fg: '#fff' },
+  { id: 'blue', name: 'Blue', bg: '#5874b8', fg: '#fff' },
+  { id: 'silver', name: 'Slate', bg: '#737b88', fg: '#fff' },
+  { id: 'violet', name: 'Purple', bg: '#8a6db5', fg: '#fff' },
+  { id: 'orange', name: 'Orange', bg: '#b87450', fg: '#fff' },
+  { id: 'teal', name: 'Teal', bg: '#4c938b', fg: '#fff' },
 ];
 
 export function dayColor(id, fallbackIndex = 0) {

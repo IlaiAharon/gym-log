@@ -1,7 +1,7 @@
 // Food › Today (#/food, or #/food/{date} for an earlier day): calories and
 // macros against the daily goal, the next meal alert, what's been eaten in
 // each meal, and body weight.
-import { h, clear, ICONS } from '../ui.js';
+import { h, clear, ICONS, widget } from '../ui.js';
 import { dateKey, addDays, formatLongDate, formatShortDate } from '../logic.js';
 import {
   MEALS,
@@ -15,7 +15,7 @@ import {
   recentAlert,
 } from '../nutrition.js';
 import { getRecipe } from '../recipes/index.js';
-import { foodTabs, ring, addFoodSheet, editEntry, foodFacts, recipePhoto } from './food-ui.js';
+import { foodTabs, addFoodSheet, editEntry, foodFacts, recipePhoto } from './food-ui.js';
 
 // Today, or an earlier day from the address. Future days aren't shown.
 function viewDate(params) {
@@ -54,7 +54,8 @@ export function render(el, ctx) {
     return h(
       'div',
       { class: over ? 'macro is-over' : 'macro' },
-      h('div', { class: 'macro-head' }, h('span', {}, label), h('span', {}, `${Math.round(eaten)} / ${Math.round(goal)} g`)),
+      h('p', { class: 'caption' }, label),
+      h('p', { class: 'macro-value' }, h('b', {}, String(Math.round(eaten))), ` / ${Math.round(goal)} g`),
       h('div', { class: 'progress', 'aria-hidden': 'true' }, h('span', { class: 'progress-fill', style: `--progress:${Math.min(100, (eaten / (goal || 1)) * 100)}%` })),
     );
   }
@@ -75,28 +76,25 @@ export function render(el, ctx) {
     }
     const left = targets.calories - totals.kcal;
     const over = left < 0;
-    return h(
-      'section',
-      { class: 'card kcal-card', 'aria-label': `${formatKcal(totals.kcal)} of ${formatKcal(targets.calories)} kcal eaten` },
-      h(
-        'div',
-        { class: 'kcal-top' },
+    return widget({
+      icon: ICONS.flame,
+      title: 'Calories',
+      meta: `Goal ${formatKcal(targets.calories)}`,
+      href: '#/goals',
+      label: `${formatKcal(totals.kcal)} of ${formatKcal(targets.calories)} kcal eaten, ${formatKcal(Math.abs(left))} ${over ? 'over' : 'left'}. Opens your goals.`,
+      value: formatKcal(totals.kcal),
+      unit: 'kcal',
+      delta: h('span', { class: over ? 'kcal-left is-over' : 'kcal-left' }, `${formatKcal(Math.abs(left))} ${over ? 'over' : 'left'}`),
+      cls: 'kcal-card',
+      body: [
         h(
           'div',
-          { class: 'ring-wrap' },
-          ring(totals.kcal / targets.calories, over),
-          h('div', { class: 'ring-center' }, h('span', { class: 'ring-value' }, formatKcal(Math.abs(left))), h('span', { class: 'ring-label' }, over ? 'kcal over' : 'kcal left')),
+          { class: 'progress kcal-progress', 'aria-hidden': 'true' },
+          h('span', { class: over ? 'progress-fill is-over' : 'progress-fill', style: `--progress:${Math.min(100, (totals.kcal / (targets.calories || 1)) * 100)}%` }),
         ),
-        h(
-          'dl',
-          { class: 'kcal-figures' },
-          h('div', {}, h('dt', {}, 'Goal'), h('dd', {}, formatKcal(targets.calories))),
-          h('div', {}, h('dt', {}, 'Eaten'), h('dd', {}, formatKcal(totals.kcal))),
-          h('a', { class: 'card-link', href: '#/goals' }, 'Edit goals'),
-        ),
-      ),
-      h('div', { class: 'macros' }, macro('Protein', totals.protein, targets.protein), macro('Carbs', totals.carbs, targets.carbs), macro('Fat', totals.fat, targets.fat)),
-    );
+        h('div', { class: 'macros' }, macro('Protein', totals.protein, targets.protein), macro('Carbs', totals.carbs, targets.carbs), macro('Fat', totals.fat, targets.fat)),
+      ],
+    });
   }
 
   // The alert that just went off (last hour), or the next one later today.

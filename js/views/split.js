@@ -72,7 +72,6 @@ function dayList({ repo, navigate }) {
     'section',
     { class: 'page' },
     splitTabs('split'),
-    h('p', { class: 'page-hint' }, 'You go through these days in order. Home suggests the next one.'),
     h(
       'ol',
       { class: 'day-list' },
@@ -83,7 +82,7 @@ function dayList({ repo, navigate }) {
           h(
             'a',
             { class: 'day-open', href: `#/split/${day.id}` },
-            h('span', { class: 'stripe', style: `--swatch:${repo.colorOf(day.id).bg}`, 'aria-hidden': 'true' }),
+            h('span', { class: 'day-dot', style: `--swatch:${repo.colorOf(day.id).bg}`, 'aria-hidden': 'true' }),
             h(
               'span',
               { class: 'day-text' },
@@ -96,7 +95,7 @@ function dayList({ repo, navigate }) {
             ),
           ),
           h('button', {
-            class: 'icon-btn',
+            class: 'icon-btn move-btn',
             type: 'button',
             'aria-label': `Move ${day.name} up`,
             disabled: i === 0,
@@ -104,7 +103,7 @@ function dayList({ repo, navigate }) {
             onclick: () => repo.moveDay(day.id, -1),
           }),
           h('button', {
-            class: 'icon-btn',
+            class: 'icon-btn move-btn',
             type: 'button',
             'aria-label': `Move ${day.name} down`,
             disabled: i === days.length - 1,
@@ -166,7 +165,7 @@ function balanceCard(repo, days, navigate) {
               },
             },
             h('span', { class: 'balance-name' }, r.name),
-            h('span', { class: 'balance-bar', 'aria-hidden': 'true' }, h('span', { class: 'balance-fill', style: `--fill:${pct(r.sets)}` })),
+            h('span', { class: 'balance-bar', 'aria-hidden': 'true' }, h('span', { class: 'balance-fill', style: `--pct:${pct(r.sets)}` })),
             h('span', { class: 'balance-sets' }, String(r.sets)),
           ),
         ),

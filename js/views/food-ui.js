@@ -1,7 +1,6 @@
 // Pieces shared by the Food screens: the Today / Recipes / Weight / Alerts
-// switcher, the calorie ring, and the sheets for logging food and editing alerts.
+// switcher and the sheets for logging food and editing alerts.
 import { h, clear, openSheet, stepper, toast, actionSheet } from '../ui.js';
-import { s } from '../charts.js';
 import { parseKg, dateKey, formatShortDate } from '../logic.js';
 import {
   MEALS,
@@ -30,27 +29,6 @@ export function foodTabs(active) {
     TABS.map((t) =>
       h('a', { class: t.id === active ? 'seg-item is-active' : 'seg-item', href: t.href, 'aria-current': t.id === active ? 'page' : undefined }, t.label),
     ),
-  );
-}
-
-// Circular progress; fraction 0..1 (more is drawn full).
-export function ring(fraction, over = false) {
-  const r = 42;
-  const length = 2 * Math.PI * r;
-  const filled = length * Math.max(0, Math.min(1, fraction));
-  return s(
-    'svg',
-    { class: 'ring', viewBox: '0 0 100 100', 'aria-hidden': 'true' },
-    s('circle', { class: 'ring-track', cx: 50, cy: 50, r }),
-    filled > 0 &&
-      s('circle', {
-        class: over ? 'ring-fill is-over' : 'ring-fill',
-        cx: 50,
-        cy: 50,
-        r,
-        'stroke-dasharray': `${filled.toFixed(1)} ${length.toFixed(1)}`,
-        transform: 'rotate(-90 50 50)',
-      }),
   );
 }
 

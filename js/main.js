@@ -1,5 +1,5 @@
 import { firebaseConfig } from '../firebase-config.js';
-import { h, clear, toast, confirmDialog, ICONS } from './ui.js';
+import { h, clear, toast, confirmDialog, ICONS, applyLook } from './ui.js';
 import * as home from './views/home.js';
 import * as split from './views/split.js';
 import * as workout from './views/workout.js';
@@ -32,6 +32,8 @@ const VIEWS = [
   { id: 'alerts', module: alerts, navAs: 'food' },
   { id: 'goals', module: goals, navAs: 'food' },
 ];
+
+applyLook();
 
 const titleEl = document.getElementById('title');
 const kickerEl = document.getElementById('kicker');
