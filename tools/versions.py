@@ -2,7 +2,8 @@
 
 Run from the repo root after a release is committed:  python tools/versions.py
 A release is a commit that changed VERSION in sw.js. For each one this records
-the commit, its date and message, and the files that version's sw.js precached.
+the commit, its date and message, the files that version's sw.js precached,
+and each file's git id, which the app checks every download against.
 The app downloads an old version's files from GitHub at that commit (see sw.js),
 so nothing is copied into the repo.
 """
@@ -29,13 +30,25 @@ def files_in(sw):
     return files
 
 
+def blob_ids(commit):
+    """Git's id for every file at a commit, so the app can check what it downloads."""
+    ids = {}
+    for line in git("ls-tree", "-r", commit).splitlines():
+        info, path = line.split("\t", 1)
+        ids["./" + path] = info.split()[2]
+    return ids
+
+
 releases = {}
 for line in git("log", "--format=%H%x09%cs%x09%s", "-G", "const VERSION", "--", "sw.js").splitlines():
     commit, date, summary = line.split("\t", 2)
     sw = git("show", f"{commit}:sw.js")
     version = re.search(r"const VERSION = '([^']+)'", sw).group(1)
     # The log runs newest first, so the oldest commit with a version (the release) wins.
-    releases[version] = {"version": version, "commit": commit, "date": date, "summary": summary, "files": files_in(sw)}
+    files = files_in(sw)
+    ids = blob_ids(commit)
+    blobs = {f: ids[f] for f in files + ["./index.html"] if f in ids}
+    releases[version] = {"version": version, "commit": commit, "date": date, "summary": summary, "files": files, "blobs": blobs}
 
 ordered = sorted(releases.values(), key=lambda r: int(r["version"].lstrip("v")), reverse=True)
 with open("versions.json", "w", encoding="utf-8", newline="\n") as out:

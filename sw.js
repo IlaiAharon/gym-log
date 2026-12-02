@@ -9,7 +9,7 @@
 // An old app version can run under a newer worker, so keep the messages below
 // ('getVersions', 'useVersion', 'installVersion', 'versions') working the same
 // way in every release.
-const VERSION = 'v24';
+const VERSION = 'v25';
 const CACHE = `gym-log-${VERSION}`;
 // Versions before this one have no version switcher in Settings, so they get
 // a small "Back to newest" bar added (VERSION_BAR below).
@@ -124,6 +124,18 @@ async function versionsReport() {
   };
 }
 
+// Keeps the version in use, the newest few and `also`; deletes the rest, so
+// downloading old versions can't fill up the phone.
+async function prune(meta, also = null) {
+  const keep = new Set([meta.chosen || VERSION, VERSION, also, ...(await downloadedVersions()).slice(0, KEEP)]);
+  const keys = await caches.keys();
+  await Promise.all(
+    keys.filter((k) => k.startsWith('gym-log-') && !keep.has(k.slice('gym-log-'.length))).map((k) => caches.delete(k)),
+  );
+  meta.downloaded = Object.fromEntries(Object.entries(meta.downloaded).filter(([v]) => keep.has(v)));
+  await writeMeta(meta);
+}
+
 async function useVersion(version) {
   if (version === 'latest') version = (await downloadedVersions())[0] || VERSION;
   if (!versionNumber(version) || !(await caches.has(cacheName(version)))) return false;
@@ -147,8 +159,21 @@ const TYPES = {
 };
 const typeOf = (path) => TYPES[path.split('?')[0].split('.').pop()] || 'application/octet-stream';
 
+// Git's id for a file: SHA-1 of "blob <size>\0<bytes>".
+async function gitBlobId(blob) {
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  const header = new TextEncoder().encode(`blob ${bytes.length}\0`);
+  const all = new Uint8Array(header.length + bytes.length);
+  all.set(header);
+  all.set(bytes, header.length);
+  const hash = new Uint8Array(await crypto.subtle.digest('SHA-1', all));
+  return [...hash].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
 // A file as it was at a commit: GitHub's raw files first, jsDelivr if that fails.
-async function fileAt(repo, commit, path) {
+// Its contents must match the id versions.json lists for it, so neither source
+// can hand the app anything but that exact file.
+async function fileAt(repo, commit, path, expectedId) {
   const clean = path.replace(/^\.\//, '');
   const sources = [
     `https://raw.githubusercontent.com/${repo}/${commit}/${clean}`,
@@ -157,7 +182,9 @@ async function fileAt(repo, commit, path) {
   for (const source of sources) {
     try {
       const response = await fetch(source, { cache: 'no-cache' });
-      if (response.ok) return await response.blob();
+      if (!response.ok) continue;
+      const blob = await response.blob();
+      if (expectedId && (await gitBlobId(blob)) === expectedId) return blob;
     } catch {
       // try the next source
     }
@@ -176,17 +203,21 @@ async function installVersion(version) {
   if (await caches.has(cacheName(version))) return true;
   const history = await (await fetch(HISTORY, { cache: 'no-cache' })).json();
   const entry = history.versions.find((v) => v.version === version);
-  if (!entry) return false;
-  const own = await caches.open(CACHE);
+  if (!entry?.blobs) return false;
+  // Reads this version's files without creating its cache if it's gone.
+  const own = { match: (request) => caches.match(request, { cacheName: CACHE }) };
   const responses = await Promise.all(
     entry.files.map(async (path) => {
       const url = new URL(path, self.registration.scope).href;
       // Always today's Firebase settings: early versions shipped placeholders.
-      if (path === './firebase-config.js') return [url, await own.match('./firebase-config.js')];
+      if (path === './firebase-config.js') {
+        return [url, (await own.match('./firebase-config.js')) ?? (await fetch('./firebase-config.js', { cache: 'no-cache' }))];
+      }
       // The Firebase SDK and other full addresses are fetched as they are.
       if (/^https?:/.test(path)) return [url, await fetch(path, { cache: 'reload' })];
       const isPage = path === './' || path === './index.html';
-      let body = await fileAt(history.repo, entry.commit, isPage ? './index.html' : path);
+      const file = isPage ? './index.html' : path;
+      let body = await fileAt(history.repo, entry.commit, file, entry.blobs[file]);
       if (isPage && versionNumber(version) < SWITCHER_SINCE) body = withVersionBar(await body.text());
       const headers = { 'Content-Type': isPage ? TYPES.html : typeOf(path) };
       return [url, new Response(body, { headers })];
@@ -197,7 +228,7 @@ async function installVersion(version) {
   await Promise.all(responses.map(([url, response]) => cache.put(url, response)));
   const meta = await readMeta();
   meta.downloaded[version] = Date.now();
-  await writeMeta(meta);
+  await prune(meta, version);
   return true;
 }
 
@@ -260,14 +291,7 @@ self.addEventListener('activate', (event) => {
     (async () => {
       const meta = await readMeta();
       if (!meta.chosen || !(await caches.has(cacheName(meta.chosen)))) meta.chosen = VERSION;
-      // Keep the version in use and the newest few; drop the rest.
-      const keep = new Set([meta.chosen, ...(await downloadedVersions()).slice(0, KEEP)]);
-      const keys = await caches.keys();
-      await Promise.all(
-        keys.filter((k) => k.startsWith('gym-log-') && !keep.has(k.slice('gym-log-'.length))).map((k) => caches.delete(k)),
-      );
-      meta.downloaded = Object.fromEntries(Object.entries(meta.downloaded).filter(([v]) => keep.has(v)));
-      await writeMeta(meta);
+      await prune(meta);
       await self.clients.claim();
       await tellClients();
     })(),
@@ -295,8 +319,9 @@ self.addEventListener('message', (event) => {
 // network, or from any version as a last resort when offline.
 async function fromChosen(request, options) {
   const version = await getChosen();
-  const cache = await caches.open(cacheName(version));
-  const cached = await cache.match(request, options);
+  // cacheName makes match look in that version only, without creating an empty
+  // cache (caches.open would) if it's gone.
+  const cached = await caches.match(request, { ...options, cacheName: cacheName(version) });
   if (cached) return cached;
   try {
     return await fetch(request);
