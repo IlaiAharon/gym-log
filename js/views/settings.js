@@ -1,9 +1,11 @@
-import { h, stepper, toast, ICONS } from '../ui.js';
+import { h, clear, stepper, toast, actionSheet, confirmDialog, ICONS } from '../ui.js';
 
 export const title = 'Settings';
 export const kicker = 'Account and app';
 
-export function render(el, { repo, user, signOut, checkForUpdate, screenReport }) {
+const versionNumber = (version) => Number(String(version).replace(/^v/, '')) || 0;
+
+export function render(el, { repo, user, signOut, checkForUpdate, onVersionsChange, switchVersion, screenReport }) {
   const syncText = h('p', { class: 'row-detail' });
   const goal = stepper({
     value: repo.getSettings().weeklyGoal,
@@ -13,6 +15,54 @@ export function render(el, { repo, user, signOut, checkForUpdate, screenReport }
     unit: 'per week',
     onChange: (value) => repo.setWeeklyGoal(value),
   });
+
+  // App version: which one is running, and the others this phone has downloaded.
+  const versionText = h(
+    'p',
+    { class: 'row-detail' },
+    'serviceWorker' in navigator ? 'Checking…' : 'This browser can’t keep app versions.',
+  );
+  const updateButton = h('button', { class: 'btn', type: 'button', hidden: true });
+  const switchButton = h('button', { class: 'btn btn-quiet', type: 'button', hidden: true }, 'Switch version');
+  let versions = null;
+  const stopVersions = onVersionsChange?.((state) => {
+    versions = state;
+    const newer = versionNumber(state.latest) > versionNumber(state.current);
+    clear(versionText).append(
+      `You’re on version ${versionNumber(state.current)}.`,
+      newer ? ` Version ${versionNumber(state.latest)} is downloaded and ready.` : ' It’s the newest one downloaded.',
+    );
+    updateButton.hidden = !newer;
+    updateButton.textContent = `Update to version ${versionNumber(state.latest)}`;
+    updateButton.onclick = () => switchVersion(state.latest);
+    switchButton.hidden = state.versions.length < 2;
+  });
+  switchButton.onclick = async () => {
+    if (!versions) return;
+    const picked = await actionSheet({
+      title: 'Switch version',
+      actions: versions.versions.map(({ version, downloaded }) => ({
+        id: version,
+        label: [
+          `Version ${versionNumber(version)}`,
+          version === versions.current ? '(in use)' : version === versions.latest ? '(newest)' : '',
+          downloaded ? `· downloaded ${new Date(downloaded).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}` : '',
+        ]
+          .filter(Boolean)
+          .join(' '),
+      })),
+    });
+    if (!picked || picked === versions.current) return;
+    if (versionNumber(picked) < versionNumber(versions.current)) {
+      const confirmed = await confirmDialog({
+        title: `Go back to version ${versionNumber(picked)}?`,
+        body: 'Your data stays as it is. Things added in newer versions won’t show until you switch forward again, which you can do here at any time.',
+        confirmLabel: 'Switch',
+      });
+      if (!confirmed) return;
+    }
+    switchVersion(picked);
+  };
 
   const storageText = h('p', { class: 'row-detail' }, 'Checking…');
   const protectButton = h(
@@ -63,8 +113,15 @@ export function render(el, { repo, user, signOut, checkForUpdate, screenReport }
       h(
         'div',
         { class: 'group' },
-        h('h2', { class: 'group-title' }, 'App updates'),
-        h('p', { class: 'row-detail' }, 'New versions download in the background. You’ll see a bar when one is ready.'),
+        h('h2', { class: 'group-title' }, 'App version'),
+        versionText,
+        h(
+          'p',
+          { class: 'row-detail' },
+          'New versions download in the background, but nothing changes until you choose to update. You can switch back to an older version here.',
+        ),
+        updateButton,
+        switchButton,
         h('button', { class: 'btn btn-quiet', type: 'button', onclick: checkForUpdate }, 'Check for updates'),
       ),
       h(
@@ -80,10 +137,14 @@ export function render(el, { repo, user, signOut, checkForUpdate, screenReport }
 
   showStorage();
 
-  return repo.subscribe(() => {
+  const stopRepo = repo.subscribe(() => {
     goal.setValue(repo.getSettings().weeklyGoal);
     syncText.textContent = repo.hasPendingWrites()
       ? 'Some changes are waiting to sync. They’re saved on this phone and upload when you’re online.'
       : 'All changes are saved to your account.';
   });
+  return () => {
+    stopRepo?.();
+    stopVersions?.();
+  };
 }

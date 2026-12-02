@@ -322,6 +322,12 @@ body.has-footer .dock:has(.banner:not([hidden])) {
   font-weight: 600;
 }
 
+.banner-actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: 6px;
+}
+
 .banner-resume {
   border-color: transparent;
   background: var(--accent-soft);

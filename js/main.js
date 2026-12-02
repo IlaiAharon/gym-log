@@ -464,7 +464,7 @@ function renderRoute() {
   const view = VIEWS.find((v) => v.id === id);
   cleanupView?.();
   cleanupView = null;
-  const ctx = { repo, social, push, user, params, navigate, signOut, checkForUpdate, screenReport, getRegistration: () => swRegistration };
+  const ctx = { repo, social, push, user, params, navigate, signOut, checkForUpdate, onVersionsChange, switchVersion, screenReport, getRegistration: () => swRegistration };
   // Each screen has a title and an optional small line above it. Views whose
   // title depends on data that arrives later call ctx.refreshTitle().
   const text = (value) => (typeof value === 'function' ? value(ctx) : value) ?? '';
@@ -566,48 +566,122 @@ async function requestPersistentStorage() {
 
 async function registerServiceWorker() {
   if (!('serviceWorker' in navigator)) return;
+  // ?version=… in the address picks a version (handled in sw.js); tidy it away.
+  const address = new URL(location.href);
+  if (address.searchParams.has('version')) {
+    address.searchParams.delete('version');
+    history.replaceState(history.state, '', address.href);
+  }
   try {
     swRegistration = await navigator.serviceWorker.register('./sw.js');
   } catch (err) {
     console.error('Service worker registration failed', err);
     return;
   }
-  const showIfWaiting = () => {
-    if (swRegistration.waiting && navigator.serviceWorker.controller) showUpdateBanner(swRegistration.waiting);
-  };
-  showIfWaiting();
-  swRegistration.addEventListener('updatefound', () => {
-    const worker = swRegistration.installing;
-    worker?.addEventListener('statechange', () => {
-      if (worker.state === 'installed') showIfWaiting();
-    });
-  });
-  // Tapping a meal alert notification opens its screen (sw.js sends the address).
   navigator.serviceWorker.addEventListener('message', (event) => {
+    // Tapping a meal alert notification opens its screen (sw.js sends the address).
     const hash = event.data?.type === 'open' ? event.data.hash : null;
     if (typeof hash === 'string' && hash.startsWith('#/')) location.hash = hash;
+    // A new version finished downloading.
+    if (event.data?.type === 'versions') updateVersions(event.data);
   });
-  let reloading = false;
-  navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (reloading) return;
-    reloading = true;
-    location.reload();
-  });
+  // A new worker taking over keeps serving the version in use, so there's no
+  // reload here: the app only changes when the person picks a version.
+  navigator.serviceWorker.addEventListener('controllerchange', () => refreshVersions());
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') swRegistration.update().catch(() => {});
   });
+  refreshVersions();
 }
 
-function showUpdateBanner(worker) {
+// ---------- Versions ----------
+// The phone keeps several downloaded versions (sw.js). versionState is
+// { current, latest, versions: [{ version, downloaded }] }, newest first.
+
+let versionState = null;
+const versionNumber = (version) => Number(String(version).replace(/^v/, '')) || 0;
+const versionListeners = new Set();
+
+function askWorker(message) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('The app’s offline helper didn’t answer.')), 5000);
+    navigator.serviceWorker.ready.then((registration) => {
+      const channel = new MessageChannel();
+      channel.port1.onmessage = (event) => {
+        clearTimeout(timer);
+        resolve(event.data);
+      };
+      registration.active.postMessage(message, [channel.port2]);
+    }, reject);
+  });
+}
+
+async function refreshVersions() {
+  if (!('serviceWorker' in navigator)) return null;
+  try {
+    updateVersions(await askWorker({ type: 'getVersions' }));
+  } catch (err) {
+    console.warn(err);
+  }
+  return versionState;
+}
+
+function updateVersions({ current, latest, versions }) {
+  versionState = { current, latest, versions };
+  versionListeners.forEach((listener) => listener(versionState));
+  const newer = versionNumber(latest) > versionNumber(current);
+  if (newer && localStorage.getItem('skippedVersion') !== latest) showUpdateBanner(latest);
+  else if (bannerEl.dataset.kind === 'update') hideUpdateBanner();
+}
+
+function onVersionsChange(listener) {
+  versionListeners.add(listener);
+  if (versionState) listener(versionState);
+  else refreshVersions();
+  return () => versionListeners.delete(listener);
+}
+
+async function switchVersion(version) {
+  try {
+    const { ok } = await askWorker({ type: 'useVersion', version });
+    if (!ok) throw new Error('missing');
+  } catch {
+    toast('Couldn’t switch to that version.');
+    return;
+  }
+  location.reload();
+}
+
+function showUpdateBanner(latest) {
+  bannerEl.dataset.kind = 'update';
   clear(bannerEl).append(
-    h('p', { class: 'banner-text' }, 'A new version is ready.'),
+    h('p', { class: 'banner-text' }, `Version ${versionNumber(latest)} is ready.`),
     h(
-      'button',
-      { class: 'btn btn-small', type: 'button', onclick: () => worker.postMessage({ type: 'skipWaiting' }) },
-      'Update now',
+      'div',
+      { class: 'banner-actions' },
+      h(
+        'button',
+        {
+          class: 'btn btn-small btn-quiet',
+          type: 'button',
+          onclick: () => {
+            // Not now: stop showing the bar for this version. Settings still offers it.
+            localStorage.setItem('skippedVersion', latest);
+            hideUpdateBanner();
+          },
+        },
+        'Not now',
+      ),
+      h('button', { class: 'btn btn-small', type: 'button', onclick: () => switchVersion(latest) }, 'Update'),
     ),
   );
   bannerEl.hidden = false;
+}
+
+function hideUpdateBanner() {
+  delete bannerEl.dataset.kind;
+  bannerEl.hidden = true;
+  clear(bannerEl);
 }
 
 async function checkForUpdate() {
@@ -625,6 +699,11 @@ async function checkForUpdate() {
     toast('Couldn’t reach the update server. Try again later.');
     return;
   }
-  if (swRegistration.installing || swRegistration.waiting) toast('Downloading the new version…');
+  if (swRegistration.installing || swRegistration.waiting) {
+    toast('Downloading the new version…');
+    return;
+  }
+  const state = await refreshVersions();
+  if (state && versionNumber(state.latest) > versionNumber(state.current)) toast(`Version ${versionNumber(state.latest)} is ready to use.`);
   else toast('You have the latest version.');
 }
