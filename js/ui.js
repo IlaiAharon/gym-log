@@ -173,6 +173,7 @@ export function promptDialog({ title, label, value = '', confirmLabel, placehold
 }
 
 // Menu of actions. Resolves the chosen action's id, or null.
+// An action can have a detail: a smaller second line under its label.
 export function actionSheet({ title, actions }) {
   return openSheet('actions-title', (close) => [
     h('h2', { id: 'actions-title', class: 'sheet-title' }, title),
@@ -183,7 +184,7 @@ export function actionSheet({ title, actions }) {
         h(
           'button',
           { class: a.danger ? 'sheet-item is-danger' : 'sheet-item', type: 'button', onclick: () => close(a.id) },
-          a.label,
+          a.detail ? [h('span', { class: 'sheet-item-label' }, a.label), h('span', { class: 'sheet-item-detail' }, a.detail)] : a.label,
         ),
       ),
     ),

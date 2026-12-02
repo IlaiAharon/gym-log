@@ -1,15 +1,22 @@
 // Service worker: makes the app open offline and delivers updates.
-// To ship an update, change VERSION. Phones download the new files in the
-// background and keep them next to the versions they already have. Nothing
-// changes until the person taps "Update" (or picks a version in Settings), so
-// updates are optional and they can switch back to an older version.
+// To ship an update, change VERSION, commit, then run python tools/versions.py
+// and commit versions.json so the release shows up in Settings' version list.
+// Phones download new files in the background and keep them next to the
+// versions they already have. Nothing changes until the person taps "Update"
+// (or picks a version in Settings), so updates are optional, and they can go
+// back to any earlier release.
 //
 // An old app version can run under a newer worker, so keep the messages below
-// ('getVersions', 'useVersion', 'versions') working the same way in every release.
-const VERSION = 'v23';
+// ('getVersions', 'useVersion', 'installVersion', 'versions') working the same
+// way in every release.
+const VERSION = 'v24';
 const CACHE = `gym-log-${VERSION}`;
-// Versions before this one can't switch versions themselves, so they aren't offered.
-const FIRST_SWITCHABLE = 23;
+// Versions before this one have no version switcher in Settings, so they get
+// a small "Back to newest" bar added (VERSION_BAR below).
+const SWITCHER_SINCE = 23;
+// Every released version, made by tools/versions.py. Old versions are downloaded
+// from GitHub at their commit when someone picks one.
+const HISTORY = './versions.json';
 // How many downloaded versions to keep (plus the one in use).
 const KEEP = 5;
 // Which version is in use and when each was downloaded. Its name doesn't start
@@ -97,7 +104,7 @@ async function downloadedVersions() {
   return keys
     .filter((k) => k.startsWith('gym-log-'))
     .map((k) => k.slice('gym-log-'.length))
-    .filter((v) => versionNumber(v) >= FIRST_SWITCHABLE)
+    .filter((v) => versionNumber(v) > 0)
     .sort((a, b) => versionNumber(b) - versionNumber(a));
 }
 
@@ -119,11 +126,110 @@ async function versionsReport() {
 
 async function useVersion(version) {
   if (version === 'latest') version = (await downloadedVersions())[0] || VERSION;
-  if (versionNumber(version) < FIRST_SWITCHABLE || !(await caches.has(cacheName(version)))) return false;
+  if (!versionNumber(version) || !(await caches.has(cacheName(version)))) return false;
   const meta = await readMeta();
   await writeMeta({ ...meta, chosen: version });
   return true;
 }
+
+// ---------- Downloading an old version ----------
+
+const TYPES = {
+  html: 'text/html; charset=utf-8',
+  js: 'text/javascript; charset=utf-8',
+  css: 'text/css; charset=utf-8',
+  json: 'application/json',
+  webmanifest: 'application/manifest+json',
+  png: 'image/png',
+  webp: 'image/webp',
+  svg: 'image/svg+xml',
+  woff2: 'font/woff2',
+};
+const typeOf = (path) => TYPES[path.split('?')[0].split('.').pop()] || 'application/octet-stream';
+
+// A file as it was at a commit: GitHub's raw files first, jsDelivr if that fails.
+async function fileAt(repo, commit, path) {
+  const clean = path.replace(/^\.\//, '');
+  const sources = [
+    `https://raw.githubusercontent.com/${repo}/${commit}/${clean}`,
+    `https://cdn.jsdelivr.net/gh/${repo}@${commit}/${clean}`,
+  ];
+  for (const source of sources) {
+    try {
+      const response = await fetch(source, { cache: 'no-cache' });
+      if (response.ok) return await response.blob();
+    } catch {
+      // try the next source
+    }
+  }
+  throw new Error(`Couldn't download ${path}`);
+}
+
+// Adds the "Back to newest" bar to a version that has no switcher of its own.
+function withVersionBar(html) {
+  return html.replace('</body>', '    <script src="./__version-bar.js"></script>\n  </body>');
+}
+
+// Downloads every file of an old version into its own cache. Nothing is saved
+// unless all of them arrive, so a version is either complete or absent.
+async function installVersion(version) {
+  if (await caches.has(cacheName(version))) return true;
+  const history = await (await fetch(HISTORY, { cache: 'no-cache' })).json();
+  const entry = history.versions.find((v) => v.version === version);
+  if (!entry) return false;
+  const own = await caches.open(CACHE);
+  const responses = await Promise.all(
+    entry.files.map(async (path) => {
+      const url = new URL(path, self.registration.scope).href;
+      // Always today's Firebase settings: early versions shipped placeholders.
+      if (path === './firebase-config.js') return [url, await own.match('./firebase-config.js')];
+      // The Firebase SDK and other full addresses are fetched as they are.
+      if (/^https?:/.test(path)) return [url, await fetch(path, { cache: 'reload' })];
+      const isPage = path === './' || path === './index.html';
+      let body = await fileAt(history.repo, entry.commit, isPage ? './index.html' : path);
+      if (isPage && versionNumber(version) < SWITCHER_SINCE) body = withVersionBar(await body.text());
+      const headers = { 'Content-Type': isPage ? TYPES.html : typeOf(path) };
+      return [url, new Response(body, { headers })];
+    }),
+  );
+  if (responses.some(([, response]) => !response?.ok)) return false;
+  const cache = await caches.open(cacheName(version));
+  await Promise.all(responses.map(([url, response]) => cache.put(url, response)));
+  const meta = await readMeta();
+  meta.downloaded[version] = Date.now();
+  await writeMeta(meta);
+  return true;
+}
+
+// The bar shown on versions from before the switcher. Plain script, own styles,
+// so it works whatever that version's code looks like.
+const VERSION_BAR = `(() => {
+  const bar = document.createElement('div');
+  bar.setAttribute('role', 'status');
+  bar.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top, 0px) + 6px);z-index:2147483647;display:flex;align-items:center;gap:10px;padding:6px 6px 6px 14px;border-radius:999px;background:#2a2340;color:#fff;font:600 13px/1.2 system-ui,sans-serif;box-shadow:0 4px 16px rgb(0 0 0 / .4);white-space:nowrap';
+  const label = document.createElement('span');
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.textContent = 'Back to newest';
+  button.style.cssText = 'border:0;border-radius:999px;padding:7px 12px;background:#7241fd;color:#fff;font:inherit;cursor:pointer';
+  button.onclick = async () => {
+    button.disabled = true;
+    const registration = await navigator.serviceWorker.ready;
+    const channel = new MessageChannel();
+    channel.port1.onmessage = () => location.reload();
+    registration.active.postMessage({ type: 'useVersion', version: 'latest' }, [channel.port2]);
+  };
+  bar.append(label, button);
+  navigator.serviceWorker.ready.then((registration) => {
+    const channel = new MessageChannel();
+    channel.port1.onmessage = (event) => {
+      label.textContent = 'Old version ' + String(event.data.current).replace(/^v/, '');
+      document.body.append(bar);
+    };
+    registration.active.postMessage({ type: 'getVersions' }, [channel.port2]);
+  });
+})();
+`;
 
 async function tellClients() {
   const report = await versionsReport();
@@ -175,6 +281,14 @@ self.addEventListener('message', (event) => {
   if (type === 'skipWaiting') self.skipWaiting();
   if (type === 'getVersions') event.waitUntil(versionsReport().then(reply));
   if (type === 'useVersion') event.waitUntil(useVersion(version).then((ok) => reply({ ok })));
+  if (type === 'installVersion') {
+    event.waitUntil(
+      installVersion(version).then(
+        (ok) => reply({ ok }),
+        () => reply({ ok: false }),
+      ),
+    );
+  }
 });
 
 // Serve a file from the chosen version. A file it doesn't have comes from the
@@ -242,6 +356,10 @@ self.addEventListener('fetch', (event) => {
 
   // The app uses #/ routes, so every app navigation is to the root page.
   const isAppPage = sameOrigin && new URL('./', self.location).pathname === url.pathname.replace(/index\.html$/, '');
+  if (sameOrigin && url.pathname === new URL('./__version-bar.js', self.location).pathname) {
+    event.respondWith(new Response(VERSION_BAR, { headers: { 'Content-Type': TYPES.js } }));
+    return;
+  }
   if (request.mode === 'navigate' && isAppPage) {
     // A way out if a version won't open: add ?version=latest (or ?version=v23) to the address.
     const asked = url.searchParams.get('version');
@@ -265,5 +383,6 @@ self.addEventListener('fetch', (event) => {
     );
     return;
   }
+  if (sameOrigin && url.pathname === new URL(HISTORY, self.location).pathname) return;
   event.respondWith(fromChosen(request, { ignoreSearch: sameOrigin }));
 });

@@ -5,7 +5,7 @@ export const kicker = 'Account and app';
 
 const versionNumber = (version) => Number(String(version).replace(/^v/, '')) || 0;
 
-export function render(el, { repo, user, signOut, checkForUpdate, onVersionsChange, switchVersion, screenReport }) {
+export function render(el, { repo, user, signOut, checkForUpdate, onVersionsChange, listVersions, switchVersion, screenReport }) {
   const syncText = h('p', { class: 'row-detail' });
   const goal = stepper({
     value: repo.getSettings().weeklyGoal,
@@ -35,28 +35,36 @@ export function render(el, { repo, user, signOut, checkForUpdate, onVersionsChan
     updateButton.hidden = !newer;
     updateButton.textContent = `Update to version ${versionNumber(state.latest)}`;
     updateButton.onclick = () => switchVersion(state.latest);
-    switchButton.hidden = state.versions.length < 2;
+    switchButton.hidden = false;
   });
+  const shortDate = (value) => new Date(value).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
   switchButton.onclick = async () => {
     if (!versions) return;
+    switchButton.disabled = true;
+    const all = await listVersions();
+    switchButton.disabled = false;
     const picked = await actionSheet({
       title: 'Switch version',
-      actions: versions.versions.map(({ version, downloaded }) => ({
+      actions: all.map(({ version, summary, date, downloaded }) => ({
         id: version,
-        label: [
-          `Version ${versionNumber(version)}`,
-          version === versions.current ? '(in use)' : version === versions.latest ? '(newest)' : '',
-          downloaded ? `· downloaded ${new Date(downloaded).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}` : '',
+        label: `Version ${versionNumber(version)}${version === versions.current ? ' · in use' : ''}`,
+        detail: [
+          summary,
+          date && shortDate(`${date}T12:00:00`),
+          downloaded === null ? 'needs internet' : !summary && downloaded ? `downloaded ${shortDate(downloaded)}` : '',
         ]
           .filter(Boolean)
-          .join(' '),
+          .join(' · '),
       })),
     });
     if (!picked || picked === versions.current) return;
     if (versionNumber(picked) < versionNumber(versions.current)) {
       const confirmed = await confirmDialog({
         title: `Go back to version ${versionNumber(picked)}?`,
-        body: 'Your data stays as it is. Things added in newer versions won’t show until you switch forward again, which you can do here at any time.',
+        body:
+          'Your data stays in your account. This version doesn’t know about anything added since, so it won’t show it, ' +
+          'and editing those things there can drop newer details. Switch forward again whenever you like' +
+          (versionNumber(picked) < 23 ? ' with the “Back to newest” bar at the top.' : ' from Settings.'),
         confirmLabel: 'Switch',
       });
       if (!confirmed) return;
@@ -118,7 +126,7 @@ export function render(el, { repo, user, signOut, checkForUpdate, onVersionsChan
         h(
           'p',
           { class: 'row-detail' },
-          'New versions download in the background, but nothing changes until you choose to update. You can switch back to an older version here.',
+          'New versions download in the background, but nothing changes until you choose to update. You can also go back to any earlier version.',
         ),
         updateButton,
         switchButton,

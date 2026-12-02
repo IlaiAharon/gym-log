@@ -464,7 +464,7 @@ function renderRoute() {
   const view = VIEWS.find((v) => v.id === id);
   cleanupView?.();
   cleanupView = null;
-  const ctx = { repo, social, push, user, params, navigate, signOut, checkForUpdate, onVersionsChange, switchVersion, screenReport, getRegistration: () => swRegistration };
+  const ctx = { repo, social, push, user, params, navigate, signOut, checkForUpdate, onVersionsChange, listVersions, switchVersion, screenReport, getRegistration: () => swRegistration };
   // Each screen has a title and an optional small line above it. Views whose
   // title depends on data that arrives later call ctx.refreshTitle().
   const text = (value) => (typeof value === 'function' ? value(ctx) : value) ?? '';
@@ -602,9 +602,9 @@ let versionState = null;
 const versionNumber = (version) => Number(String(version).replace(/^v/, '')) || 0;
 const versionListeners = new Set();
 
-function askWorker(message) {
+function askWorker(message, timeout = 5000) {
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('The app’s offline helper didn’t answer.')), 5000);
+    const timer = setTimeout(() => reject(new Error('The app’s offline helper didn’t answer.')), timeout);
     navigator.serviceWorker.ready.then((registration) => {
       const channel = new MessageChannel();
       channel.port1.onmessage = (event) => {
@@ -641,12 +641,37 @@ function onVersionsChange(listener) {
   return () => versionListeners.delete(listener);
 }
 
-async function switchVersion(version) {
+// Every release (versions.json, made by tools/versions.py) plus whatever this
+// phone has downloaded. Newest first: [{ version, summary, date, downloaded }].
+// downloaded is when it was saved on this phone, or null if it needs the internet.
+async function listVersions() {
+  const state = versionState ?? (await refreshVersions());
+  const saved = new Map((state?.versions ?? []).map((v) => [v.version, v.downloaded ?? 0]));
+  let history = [];
   try {
+    history = (await (await fetch(new URL('../versions.json', import.meta.url), { cache: 'no-cache' })).json()).versions;
+  } catch {
+    // Offline: only the downloaded versions can be offered.
+  }
+  const all = new Map(history.map((v) => [v.version, { version: v.version, summary: v.summary, date: v.date, downloaded: null }]));
+  for (const [version, downloaded] of saved) {
+    all.set(version, { ...(all.get(version) ?? { version, summary: '', date: null }), downloaded });
+  }
+  return [...all.values()].sort((a, b) => versionNumber(b.version) - versionNumber(a.version));
+}
+
+async function switchVersion(version) {
+  const saved = versionState?.versions.some((v) => v.version === version);
+  try {
+    if (!saved) {
+      toast(`Downloading version ${versionNumber(version)}…`);
+      const { ok } = await askWorker({ type: 'installVersion', version }, 120000);
+      if (!ok) throw new Error('download failed');
+    }
     const { ok } = await askWorker({ type: 'useVersion', version });
     if (!ok) throw new Error('missing');
   } catch {
-    toast('Couldn’t switch to that version.');
+    toast(saved ? 'Couldn’t switch to that version.' : 'Couldn’t download that version. Check your connection and try again.');
     return;
   }
   location.reload();
