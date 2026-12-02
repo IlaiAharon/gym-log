@@ -1,7 +1,10 @@
 // Split editor: #/split lists the days, #/split/{dayId} edits one day.
 import { h, clear, ICONS, toast, confirmDialog, promptDialog, pickExercise, pickBodyParts } from '../ui.js';
 import { parseReps, parseKg, formatKg, DAY_COLORS } from '../logic.js';
-import { BODY_PARTS, partName } from '../stats.js';
+import { BODY_PARTS, partName, splitBalance, WEEKLY_SETS } from '../stats.js';
+import { EXERCISES, exerciseByName } from '../training/exercises.js';
+import { splitTabs } from './split-ui.js';
+import { showPart } from './exercises.js';
 
 export function title({ repo, params }) {
   return (params[0] && repo.getDay(params[0])?.name) || 'Split';
@@ -45,6 +48,7 @@ function dayList({ repo, navigate }) {
     return h(
       'section',
       { class: 'page' },
+      splitTabs('split'),
       h(
         'div',
         { class: 'empty' },
@@ -52,16 +56,22 @@ function dayList({ repo, navigate }) {
         h(
           'p',
           { class: 'empty-body' },
-          'Add the days you rotate through, like Push, Pull and Legs. Each day holds its exercises with target sets, reps and weight.',
+          'Start from a ready-made split and change it to suit you, or add the days you rotate through yourself.',
         ),
       ),
-      h('div', { class: 'page-actions' }, h('button', { class: 'btn btn-big', type: 'button', onclick: addDay }, 'Add your first day')),
+      h(
+        'div',
+        { class: 'page-actions' },
+        h('a', { class: 'btn btn-big', href: '#/programs' }, 'Browse ready-made splits'),
+        h('button', { class: 'btn btn-big btn-quiet', type: 'button', onclick: addDay }, 'Start from scratch'),
+      ),
     );
   }
 
   return h(
     'section',
     { class: 'page' },
+    splitTabs('split'),
     h('p', { class: 'page-hint' }, 'You go through these days in order. Home suggests the next one.'),
     h(
       'ol',
@@ -105,6 +115,65 @@ function dayList({ repo, navigate }) {
       ),
     ),
     h('div', { class: 'page-actions' }, h('button', { class: 'btn btn-big btn-quiet', type: 'button', onclick: addDay }, 'Add day')),
+    balanceCard(repo, days, navigate),
+  );
+}
+
+// ---------- Muscle balance ----------
+
+// Weekly sets per muscle from the split, against the 10-20 range. Tapping a
+// muscle opens the exercise library on that body part.
+function balanceCard(repo, days, navigate) {
+  if (!days.some((d) => d.exercises.length)) return null;
+  const perWeek = repo.getSettings().weeklyGoal;
+  const rows = splitBalance(days, repo.getCatalog(), perWeek);
+  const scale = Math.max(WEEKLY_SETS.high + 6, ...rows.map((r) => r.sets));
+  const pct = (n) => `${Math.min(100, (n / scale) * 100).toFixed(1)}%`;
+  const low = rows.filter((r) => r.level === 'low');
+  const high = rows.filter((r) => r.level === 'high');
+  const names = (list) => list.map((r) => r.name).join(', ');
+  const summary =
+    [low.length ? `Room for more: ${names(low)}.` : null, high.length ? `A lot for ${names(high)}, so make sure you recover.` : null].filter(Boolean).join(' ') ||
+    'Every muscle is in a good range.';
+  const label = { low: 'Low', ok: 'Good', high: 'High' };
+
+  return h(
+    'section',
+    { class: 'card balance-card', 'aria-labelledby': 'balance-title' },
+    h('div', { class: 'card-title' }, h('h2', { id: 'balance-title', class: 'balance-title' }, 'Muscle balance'), h('span', { class: 'meta' }, 'sets a week')),
+    h(
+      'p',
+      { class: 'meta balance-basis' },
+      `At ${perWeek} ${perWeek === 1 ? 'workout' : 'workouts'} a week. `,
+      h('a', { class: 'card-link', href: '#/settings' }, 'Change'),
+    ),
+    h(
+      'ul',
+      { class: 'balance-list', style: `--zone-from:${pct(WEEKLY_SETS.low)};--zone-to:${pct(WEEKLY_SETS.high)}` },
+      rows.map((r) =>
+        h(
+          'li',
+          {},
+          h(
+            'button',
+            {
+              class: `balance-row is-${r.level}`,
+              type: 'button',
+              'aria-label': `${r.name}: ${r.sets} sets a week, ${label[r.level].toLowerCase()}. Show ${r.name.toLowerCase()} exercises`,
+              onclick: () => {
+                showPart(r.id);
+                navigate('#/exercises');
+              },
+            },
+            h('span', { class: 'balance-name' }, r.name),
+            h('span', { class: 'balance-bar', 'aria-hidden': 'true' }, h('span', { class: 'balance-fill', style: `--fill:${pct(r.sets)}` })),
+            h('span', { class: 'balance-sets' }, String(r.sets)),
+          ),
+        ),
+      ),
+    ),
+    h('p', { class: 'balance-summary' }, summary),
+    h('p', { class: 'meta balance-key' }, h('span', { class: 'balance-swatch', 'aria-hidden': 'true' }), `${WEEKLY_SETS.low}–${WEEKLY_SETS.high} sets a week suits most people. Helper muscles count half.`),
   );
 }
 
@@ -139,12 +208,13 @@ function dayEditor({ repo, navigate }, dayId) {
     toast(`${day.name} deleted`);
   }
 
+  // Your exercises plus the built-in library, without doubles.
   async function addExercise() {
-    const picked = await pickExercise({
-      title: `Add to ${day.name}`,
-      exercises: Object.entries(repo.getCatalog()).map(([id, e]) => ({ id, name: e.name })),
-    });
-    if (picked) repo.addExerciseToDay(day.id, picked.name);
+    const mine = Object.entries(repo.getCatalog()).map(([id, e]) => ({ id, name: e.name }));
+    const known = new Set(mine.map((e) => e.name.toLowerCase()));
+    const library = EXERCISES.filter((e) => !known.has(e.name.toLowerCase())).map((e) => ({ id: null, name: e.name }));
+    const picked = await pickExercise({ title: `Add to ${day.name}`, exercises: [...mine, ...library] });
+    if (picked) repo.addExerciseToDay(day.id, picked.name, exerciseByName(picked.name));
   }
 
   const current = repo.colorOf(day.id).id;
@@ -212,6 +282,13 @@ function partTag(repo, exId, name) {
     { class: primary ? 'part-tag' : 'part-tag is-unset', type: 'button', onclick: edit, 'aria-label': `Body part for ${name}: ${text}. Change` },
     text,
   );
+}
+
+// "How to" for exercises in the built-in library.
+function howToLink(name) {
+  const entry = exerciseByName(name);
+  if (!entry) return null;
+  return h('a', { class: 'howto-link', href: `#/exercises/${entry.id}`, 'aria-label': `How to do ${name}` }, 'How to');
 }
 
 function targetRow(repo, day, target, index) {
@@ -295,7 +372,7 @@ function targetRow(repo, day, target, index) {
         onclick: removeExercise,
       }),
     ),
-    partTag(repo, target.exId, name),
+    h('div', { class: 'target-sub' }, partTag(repo, target.exId, name), howToLink(name)),
     h(
       'div',
       { class: 'target-fields' },

@@ -40,6 +40,7 @@ import {
   buildPublicProfile,
   validUsername,
   mostTrainedExercise,
+  splitBalance,
 } from '../js/stats.js';
 import {
   suggestTargets,
@@ -67,6 +68,8 @@ import {
 import { RECIPES, CATEGORIES, getRecipe, findRecipes, isHighProtein, photoUrl } from '../js/recipes/index.js';
 import { STARTER_PLAN } from '../js/views/alerts.js';
 import { pushAlertDocs, createPush } from '../js/push.js';
+import { EXERCISES, getExercise, exerciseByName, findExercises } from '../js/training/exercises.js';
+import { PROGRAMS, getProgram, programDays } from '../js/training/programs.js';
 import { nextOccurrence, alertPayload, zonedParts } from '../functions/schedule.js';
 
 const results = [];
@@ -330,6 +333,58 @@ await test('renameExercise rejects duplicates', () => {
   assertEqual(repo.renameExercise(a, 'dips'), false);
   assertEqual(repo.renameExercise(a, 'Flat bench'), true);
   assertEqual(repo.exerciseName(a), 'Flat bench');
+});
+
+await test('addDays: copies a program, reuses catalog names, add or replace', () => {
+  const store = createMemoryStore();
+  const repo = createRepo(store);
+  const old = repo.addDay('Old day');
+  const bench = repo.addExerciseToDay(old, 'bench press');
+  const ppl = programDays(getProgram('push-pull-legs'));
+  const added = repo.addDays(ppl);
+  assertEqual(repo.getDays().map((d) => d.name), ['Old day', 'Push', 'Pull', 'Legs']);
+  assertEqual(added.length, 3);
+  const push = repo.getDay(added[0]);
+  assertEqual(push.exercises[0], { exId: bench, sets: 4, reps: 6, kg: 0 }, 'existing exercise reused');
+  const face = repo.findExerciseIdByName('Face pull');
+  assertEqual(repo.getCatalog()[face].primary, 'shoulders', 'library body parts');
+  assertEqual(new Set(repo.getDays().map((d) => d.color)).size, 4, 'each day its own colour');
+  repo.addDays(programDays(getProgram('full-body')), { replace: true });
+  assertEqual(store.snapshot().profile.days.map((d) => d.name), ['Full body A', 'Full body B']);
+  assertEqual(repo.addDays([{ name: '  ', exercises: [] }]), [], 'nothing to add');
+});
+
+await test('exercise library and programs are consistent', () => {
+  assertEqual(new Set(EXERCISES.map((e) => e.id)).size, EXERCISES.length, 'unique ids');
+  assertEqual(new Set(EXERCISES.map((e) => e.name.toLowerCase())).size, EXERCISES.length, 'unique names');
+  for (const e of EXERCISES) {
+    for (const a of e.alts) if (!getExercise(a) || a === e.id) throw new Error(`${e.id}: bad swap ${a}`);
+    if (e.steps.length < 3 || !e.tip) throw new Error(`${e.id}: needs steps and a tip`);
+    if (e.name.length > 40) throw new Error(`${e.id}: name longer than the catalog allows`);
+  }
+  for (const p of PROGRAMS) for (const d of p.days) for (const x of d.exercises) if (!getExercise(x.ex)) throw new Error(`${p.id}: unknown exercise ${x.ex}`);
+  assertEqual(exerciseByName('  BENCH press ')?.id, 'bench-press');
+  assertEqual(findExercises({ part: 'legs', equipment: 'machine', text: 'calf' }).map((e) => e.id), ['calf-raise', 'seated-calf-raise']);
+});
+
+await test('splitBalance: weekly sets per muscle, helpers count half', () => {
+  const catalog = {
+    b: { name: 'Bench press', primary: 'chest', secondary: ['arms', 'shoulders'] },
+    s: { name: 'Squat', primary: 'legs', secondary: [] },
+    x: { name: 'Mystery', primary: null, secondary: [] },
+  };
+  const days = [
+    { exercises: [{ exId: 'b', sets: 4 }, { exId: 'x', sets: 3 }] },
+    { exercises: [{ exId: 's', sets: 5 }] },
+  ];
+  // 2 days, 4 workouts a week: each day twice.
+  const rows = Object.fromEntries(splitBalance(days, catalog, 4).map((r) => [r.id, [r.sets, r.level]]));
+  assertEqual(rows.chest, [8, 'low']);
+  assertEqual(rows.arms, [4, 'low']);
+  assertEqual(rows.legs, [10, 'ok']);
+  assertEqual(rows.back, [0, 'low']);
+  assertEqual(splitBalance([{ exercises: [{ exId: 's', sets: 25 }] }], catalog, 1)[4], { id: 'legs', name: 'Legs', sets: 25, level: 'high' });
+  assertEqual(splitBalance([], catalog, 3).every((r) => r.sets === 0), true, 'no days');
 });
 
 // ---------- Logging ----------

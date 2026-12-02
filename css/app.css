@@ -3774,6 +3774,369 @@ span.rank-chip {
   height: 48px;
 }
 
+/* ---------- Split › Programs and Exercises ---------- */
+
+.program-list {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.program-card {
+  display: grid;
+  gap: 10px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.program-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.program-name {
+  font-size: 1.125rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.program-meta {
+  margin: -6px 0 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.program-strip {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+
+.program-strip .ex-thumb {
+  width: 100%;
+  height: auto;
+}
+
+.program-days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.program-day {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--s2);
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.program-day::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--swatch);
+}
+
+.program > .btn-big {
+  width: 100%;
+  margin-bottom: 12px;
+}
+
+.program-day-card {
+  margin-bottom: 12px;
+  padding-bottom: 4px;
+}
+
+.program-day-head {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 4px;
+}
+
+.program-note {
+  margin: 4px 2px 12px;
+}
+
+/* Muscle balance on My split. The lighter band behind each bar is the 10-20 sets range. */
+.balance-card {
+  margin-top: 16px;
+}
+
+.balance-title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.balance-basis {
+  margin: -4px 0 8px;
+}
+
+.balance-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.balance-row {
+  display: grid;
+  grid-template-columns: 5.5rem 1fr 2.25rem;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 40px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.balance-name {
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.balance-bar {
+  position: relative;
+  height: 10px;
+  border-radius: 999px;
+  background: linear-gradient(
+    to right,
+    var(--s2) var(--zone-from),
+    var(--s3) var(--zone-from) var(--zone-to),
+    var(--s2) var(--zone-to)
+  );
+  overflow: hidden;
+}
+
+.balance-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--fill);
+  border-radius: 999px;
+  background: var(--accent);
+}
+
+.is-low .balance-fill {
+  background: var(--wait);
+}
+
+.balance-sets {
+  font-weight: 600;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.is-low .balance-sets {
+  color: var(--wait);
+}
+
+.balance-summary {
+  margin: 10px 0 4px;
+}
+
+.balance-key {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 0.8125rem;
+}
+
+.balance-swatch {
+  flex: none;
+  width: 18px;
+  height: 10px;
+  border-radius: 999px;
+  background: var(--s3);
+}
+
+/* Exercise photos. The tile with a dumbbell shows while one loads, or if there isn't one. */
+.ex-photo {
+  display: block;
+  overflow: hidden;
+  aspect-ratio: 16 / 9;
+  border-radius: var(--radius);
+  background: var(--s2);
+}
+
+.ex-photo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.ex-photo.is-missing {
+  display: grid;
+  place-items: center;
+  color: var(--faint);
+}
+
+.ex-photo.is-missing svg {
+  width: 30%;
+  min-width: 22px;
+  max-width: 56px;
+  height: auto;
+}
+
+.ex-thumb {
+  flex: none;
+  width: 56px;
+  height: 56px;
+  aspect-ratio: 1;
+  border-radius: var(--radius-small);
+}
+
+.ex-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ex-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 68px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+  color: inherit;
+  text-decoration: none;
+}
+
+.ex-list li:last-child .ex-row {
+  border-bottom: 0;
+}
+
+.ex-text {
+  display: grid;
+  flex: 1;
+  gap: 3px;
+  min-width: 0;
+}
+
+.ex-name {
+  font-weight: 600;
+}
+
+.ex-meta {
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.ex-tag {
+  flex: none;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.exercise .recipe-actions {
+  grid-template-columns: 1fr;
+}
+
+.ex-stats {
+  grid-template-columns: repeat(2, 1fr);
+  margin-top: 0;
+}
+
+.ex-stats .stat-value {
+  font-size: 1.25rem;
+}
+
+.ex-days {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.ex-stats + .ex-days {
+  margin-top: 14px;
+}
+
+.ex-days .meta {
+  margin-right: 4px;
+}
+
+.ex-days .chip {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+
+.howto-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.howto-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 1.0625rem;
+  line-height: 1.5;
+}
+
+.howto-row:last-child {
+  border-bottom: 0;
+  padding-bottom: 4px;
+}
+
+/* Body part and "How to" under an exercise in the split editor. */
+.target-sub {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: -4px 0 8px 36px;
+}
+
+.target-sub .part-tag {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
+.howto-link {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: var(--s2);
+  color: var(--text);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
 /* ---------- Opening logo ----------
    Plays once each time the app starts, right after Android's own splash
    (which can only show the logo small). Black like that splash, so the two

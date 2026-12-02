@@ -10,6 +10,8 @@ import * as goals from './views/goals.js';
 import * as recipes from './views/recipes.js';
 import * as weight from './views/weight.js';
 import * as alerts from './views/alerts.js';
+import * as programs from './views/programs.js';
+import * as exercises from './views/exercises.js';
 import { createMealAlerts } from './reminders.js';
 import { createPush } from './push.js';
 
@@ -22,6 +24,8 @@ const VIEWS = [
   { id: 'settings', module: settings, navAs: 'profile' },
   { id: 'add', module: profile.addView, navAs: 'profile' },
   { id: 'workout', module: workout, navAs: 'home' },
+  { id: 'programs', module: programs, navAs: 'split' },
+  { id: 'exercises', module: exercises, navAs: 'split' },
   { id: 'recipes', module: recipes, navAs: 'food' },
   { id: 'recipe', module: recipes.recipeView, navAs: 'food' },
   { id: 'weight', module: weight, navAs: 'food' },

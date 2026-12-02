@@ -143,14 +143,20 @@ export function createRepo(store) {
     return Object.entries(getCatalog()).find(([, ex]) => ex.name.toLowerCase() === wanted)?.[0] ?? null;
   }
 
+  // Body parts for a new catalog entry: the ones given (from the exercise library), else guessed.
+  function partsOf(name, parts) {
+    if (!parts || !PART_IDS.includes(parts.primary)) return guessBodyParts(name);
+    return { primary: parts.primary, secondary: (parts.secondary ?? []).filter((p) => PART_IDS.includes(p) && p !== parts.primary) };
+  }
+
   // Returns the id of the exercise with this name, adding it to the catalog if new.
-  function ensureExercise(name) {
+  function ensureExercise(name, parts = null) {
     const clean = cleanName(name);
     if (!clean) return null;
     const existing = findExerciseIdByName(clean);
     if (existing) return existing;
     const id = newId();
-    saveProfile({ exercises: { [id]: { name: clean, ...guessBodyParts(clean) } } });
+    saveProfile({ exercises: { [id]: { name: clean, ...partsOf(clean, parts) } } });
     return id;
   }
 
@@ -334,9 +340,51 @@ export function createRepo(store) {
       saveProfile({ days: moveItem(days, days.findIndex((d) => d.id === dayId), delta) });
     },
 
+    // Adds several days at once (a ready-made program), after the current ones
+    // or in place of them. Exercises are matched to the catalog by name, so
+    // history carries over; new ones are added with their body parts. Starting
+    // weights come from the last time each exercise was done.
+    // templateDays: [{ name, exercises: [{ name, primary?, secondary?, sets, reps }] }]
+    // Returns the new day ids.
+    addDays(templateDays, { replace = false } = {}) {
+      const catalogPatch = {};
+      const ids = new Map(Object.entries(getCatalog()).map(([id, e]) => [e.name.toLowerCase(), id]));
+      const days = replace ? [] : daysCopy();
+      const added = [];
+      for (const t of templateDays) {
+        const name = cleanName(t.name);
+        if (!name) continue;
+        const exercises = [];
+        for (const e of t.exercises ?? []) {
+          const exName = cleanName(e.name);
+          if (!exName) continue;
+          let exId = ids.get(exName.toLowerCase());
+          if (!exId) {
+            exId = newId();
+            ids.set(exName.toLowerCase(), exId);
+            catalogPatch[exId] = { name: exName, ...partsOf(exName, e) };
+          }
+          const last = lastPerformance(getWorkouts(), exId);
+          exercises.push({
+            exId,
+            sets: clampInt(e.sets ?? DEFAULT_TARGET.sets, 1, 20),
+            reps: clampInt(e.reps ?? DEFAULT_TARGET.reps, 0, MAX_REPS),
+            kg: last ? Math.min(MAX_KG, Math.max(0, last.sets[0].kg)) : 0,
+          });
+        }
+        const day = { id: newId(), name, color: nextDayColor(days), exercises };
+        days.push(day);
+        added.push(day.id);
+      }
+      if (!added.length) return [];
+      saveProfile({ exercises: catalogPatch, days });
+      return added;
+    },
+
     // Adds an exercise by name (reusing it if it already exists) with a starting target.
-    addExerciseToDay(dayId, name) {
-      const exId = ensureExercise(name);
+    // parts: { primary, secondary } for a new exercise, else they're guessed from the name.
+    addExerciseToDay(dayId, name, parts = null) {
+      const exId = ensureExercise(name, parts);
       if (!exId) return null;
       const last = lastPerformance(getWorkouts(), exId);
       const target = last

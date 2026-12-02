@@ -53,6 +53,34 @@ function partsFor(exercise, catalog) {
   return guessBodyParts(entry?.name ?? exercise.name);
 }
 
+// ---------- Split balance ----------
+
+// Weekly sets per muscle that most people grow well on.
+export const WEEKLY_SETS = { low: 10, high: 20 };
+
+// Planned sets per body part in a week of the split: a set counts fully for
+// the main muscle and half for each helper. Days rotate, so with 3 days and 4
+// workouts a week each day comes round 4/3 times.
+// -> [{ id, name, sets, level: 'low' | 'ok' | 'high' }] in BODY_PARTS order.
+export function splitBalance(days, catalog, perWeek) {
+  const totals = Object.fromEntries(PART_IDS.map((id) => [id, 0]));
+  const rounds = days.length ? Math.max(1, perWeek) / days.length : 0;
+  for (const day of days) {
+    for (const target of day.exercises ?? []) {
+      const { primary, secondary } = partsFor(target, catalog);
+      if (!primary) continue;
+      const sets = Number(target.sets) || 0;
+      totals[primary] += sets;
+      for (const part of secondary) if (part in totals) totals[part] += sets / 2;
+    }
+  }
+  return BODY_PARTS.map((p) => {
+    const sets = Math.round(totals[p.id] * rounds);
+    const level = sets < WEEKLY_SETS.low ? 'low' : sets > WEEKLY_SETS.high ? 'high' : 'ok';
+    return { id: p.id, name: p.name, sets, level };
+  });
+}
+
 // ---------- Helpers ----------
 
 const doneSetsOf = (exercise) => (exercise.sets ?? []).filter((s) => s.done);

@@ -4,3 +4,4 @@ firestore-debug.log
 .firebase/
 functions/.secret.local
 img/recipes-src/
+img/exercises-src/

@@ -1,13 +1,15 @@
 """Turn the full-size photos in img/recipes-src/ (not committed) into the
 files the app loads: img/recipes/{id}.webp at 800x450 and
 img/recipes/thumb/{id}.webp at 160x160. Needs Pillow.
-Usage, from the project folder: python tools/build_recipe_images.py"""
-import os
+Pass "exercises" to do the same for img/exercises-src/ -> img/exercises/.
+Usage, from the project folder: python tools/build_recipe_images.py [exercises]"""
+import os, sys
 from PIL import Image
 
+KIND = sys.argv[1] if len(sys.argv) > 1 else 'recipes'
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SRC = os.path.join(ROOT, 'img', 'recipes-src')
-OUT = os.path.join(ROOT, 'img', 'recipes')
+SRC = os.path.join(ROOT, 'img', KIND + '-src')
+OUT = os.path.join(ROOT, 'img', KIND)
 THUMB = os.path.join(OUT, 'thumb')
 os.makedirs(THUMB, exist_ok=True)
 

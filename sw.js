@@ -1,10 +1,10 @@
 // Service worker: makes the app open offline and delivers updates.
 // To ship an update, change VERSION. Phones download the new files in the
 // background and show an "Update now" bar.
-const VERSION = 'v21';
+const VERSION = 'v22';
 const CACHE = `gym-log-${VERSION}`;
-// Recipe photos are kept as they're first seen, in a cache that survives app
-// updates (it doesn't start with gym-log-), so they work offline afterwards.
+// Recipe and exercise photos are kept as they're first seen, in a cache that
+// survives app updates (it doesn't start with gym-log-), so they work offline afterwards.
 const PHOTOS = 'recipe-photos';
 const SDK = 'https://www.gstatic.com/firebasejs/13.4.0/'; // keep in sync with js/firebase.js
 
@@ -35,8 +35,13 @@ const FILES = [
   './js/recipes/shakes.js',
   './js/recipes/snacks.js',
   './js/recipes/sweets.js',
+  './js/training/exercises.js',
+  './js/training/programs.js',
   './js/views/home.js',
   './js/views/split.js',
+  './js/views/split-ui.js',
+  './js/views/programs.js',
+  './js/views/exercises.js',
   './js/views/workout.js',
   './js/views/settings.js',
   './js/views/profile.js',
@@ -130,7 +135,7 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(caches.match('./index.html').then((cached) => cached || fetch(request)));
     return;
   }
-  if (sameOrigin && url.pathname.includes('/img/recipes/')) {
+  if (sameOrigin && (url.pathname.includes('/img/recipes/') || url.pathname.includes('/img/exercises/'))) {
     event.respondWith(
       caches.open(PHOTOS).then(async (cache) => {
         const cached = await cache.match(request, { ignoreSearch: true });
