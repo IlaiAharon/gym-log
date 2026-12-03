@@ -22,6 +22,15 @@ export function splitTabs(active) {
 // The exercise's photo, or a plain tile with a dumbbell while there isn't one.
 export function exercisePhoto(exercise, { thumb = false, alt = '' } = {}) {
   const box = h('span', { class: thumb ? 'ex-photo ex-thumb' : 'ex-photo' });
+  const missing = () => {
+    box.classList.add('is-missing');
+    box.innerHTML = ICONS.dumbbell;
+  };
+  const src = exercisePhotoUrl(exercise, { thumb });
+  if (!src) {
+    missing();
+    return box;
+  }
   // loading is set before src, or the image starts downloading straight away.
   const img = h('img', {
     loading: thumb ? 'lazy' : 'eager',
@@ -29,14 +38,13 @@ export function exercisePhoto(exercise, { thumb = false, alt = '' } = {}) {
     width: thumb ? '160' : '800',
     height: thumb ? '160' : '450',
     alt,
-    src: exercisePhotoUrl(exercise, { thumb }),
+    src,
   });
   img.addEventListener(
     'error',
     () => {
       img.remove();
-      box.classList.add('is-missing');
-      box.innerHTML = ICONS.dumbbell;
+      missing();
     },
     { once: true },
   );

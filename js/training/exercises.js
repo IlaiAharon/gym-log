@@ -1,7 +1,9 @@
 // Built-in exercise library: how to do each exercise, the muscles it works,
 // the equipment it needs and what to swap it for. Photos live in
-// img/exercises/{id}.webp (800×450) and img/exercises/thumb/{id}.webp (160×160);
-// tools/exercise_photos.py makes them.
+// img/exercises/{id}.webp (800×450) and img/exercises/thumb/{id}.webp (160×160)
+// for the exercises in WITH_PHOTO below. They're real photos from Pexels, listed
+// in tools/exercise_photos.json; tools/exercise_photos.py downloads them and
+// tools/build_recipe_images.py makes the files.
 //
 // primary / secondary use the body-part ids from stats.js, so an exercise added
 // from here is tagged for the profile radar straight away.
@@ -9,6 +11,7 @@
 export const EQUIPMENT = [
   { id: 'barbell', name: 'Barbell' },
   { id: 'dumbbell', name: 'Dumbbells' },
+  { id: 'kettlebell', name: 'Kettlebell' },
   { id: 'machine', name: 'Machine' },
   { id: 'cable', name: 'Cable' },
   { id: 'bodyweight', name: 'Bodyweight' },
@@ -84,7 +87,7 @@ export const EXERCISES = [
     'Bend down and grip the bar just outside your legs. Flatten your back and lift your chest.',
     'Push the floor away and stand up tall, keeping the bar close to your legs.',
     'Lower it the same way: hips back first, then bend your knees once it passes them.',
-  ], 'Take a big breath and brace your stomach before each rep. If your back rounds, the weight is too heavy.', ['rdl', 'back-extension']),
+  ], 'Take a big breath and brace your stomach before each rep. If your back rounds, the weight is too heavy.', ['rdl', 'back-extension', 'sumo-deadlift']),
   ex('pull-up', 'Pull-ups', 'back', ['arms'], 'bodyweight', 'intermediate', [
     'Hang from the bar with your hands a little wider than your shoulders, palms facing away.',
     'Pull your shoulders down, then pull yourself up until your chin is over the bar.',
@@ -147,7 +150,12 @@ export const EXERCISES = [
     'Sit on a bench set upright, with a dumbbell in each hand at shoulder height.',
     'Press the dumbbells up until your arms are straight.',
     'Lower them back to your shoulders.',
-  ], 'Keep your back against the pad and don’t arch.', ['overhead-press', 'arnold-press']),
+  ], 'Keep your back against the pad and don’t arch.', ['overhead-press', 'arnold-press', 'machine-shoulder-press']),
+  ex('machine-shoulder-press', 'Machine shoulder press', 'shoulders', ['arms'], 'machine', 'beginner', [
+    'Set the seat so the handles are level with your shoulders. Sit with your back flat on the pad.',
+    'Press the handles up until your arms are almost straight.',
+    'Lower them slowly back to shoulder height.',
+  ], 'A safe way to push your shoulders hard without having to balance dumbbells.', ['db-shoulder-press', 'overhead-press']),
   ex('arnold-press', 'Arnold press', 'shoulders', ['arms'], 'dumbbell', 'intermediate', [
     'Sit upright with the dumbbells in front of your shoulders, palms facing you.',
     'As you press up, turn your palms to face forward.',
@@ -199,7 +207,12 @@ export const EXERCISES = [
     'Stand with a dumbbell in each hand, palms facing your body.',
     'Curl them up, keeping your palms facing in the whole time.',
     'Lower slowly.',
-  ], 'This grip works your forearms and the outer part of your biceps more.', ['db-curl']),
+  ], 'This grip works your forearms and the outer part of your biceps more.', ['db-curl', 'concentration-curl']),
+  ex('concentration-curl', 'Concentration curl', 'arms', [], 'dumbbell', 'beginner', [
+    'Sit on the end of a bench with your feet wide and a dumbbell in one hand.',
+    'Rest the back of that arm against the inside of your thigh, arm straight.',
+    'Curl the dumbbell up towards your shoulder, then lower it slowly. Do all your reps, then switch arms.',
+  ], 'Your thigh holds your arm still, so your biceps can’t get help from anything else.', ['db-curl', 'preacher-curl', 'hammer-curl']),
   ex('preacher-curl', 'Preacher curl', 'arms', [], 'machine', 'beginner', [
     'Sit at the preacher bench with the backs of your arms flat on the pad.',
     'Curl the bar or handles up towards your shoulders.',
@@ -239,7 +252,13 @@ export const EXERCISES = [
     'Hold the dip bars with straight arms and your body upright.',
     'Bend your elbows to lower yourself until your upper arms are level with the floor.',
     'Push back up until your arms are straight.',
-  ], 'Use the assisted dip machine or a band until you can do 8 clean reps.', ['close-grip-bench', 'triceps-pushdown']),
+  ], 'Use the assisted dip machine or a band until you can do 8 clean reps.', ['close-grip-bench', 'triceps-pushdown', 'bench-dip']),
+  ex('bench-dip', 'Bench dips', 'arms', ['chest', 'shoulders'], 'bodyweight', 'beginner', [
+    'Sit on the edge of a bench with your hands beside your hips, fingers pointing forward.',
+    'Slide your bum off the bench and walk your feet out in front of you.',
+    'Bend your elbows to lower yourself until your upper arms are level with the floor.',
+    'Push back up until your arms are straight.',
+  ], 'Keep your back close to the bench. Bend your knees to make it easier, straighten your legs to make it harder.', ['dips', 'triceps-pushdown', 'close-grip-bench']),
 
   // ---------- Legs ----------
   ex('squat', 'Squat', 'legs', ['core'], 'barbell', 'intermediate', [
@@ -257,7 +276,18 @@ export const EXERCISES = [
     'Hold one dumbbell upright against your chest with both hands.',
     'With your feet shoulder-width apart, squat down until your elbows touch the inside of your knees.',
     'Stand back up.',
-  ], 'The best way to learn the squat. The weight in front keeps your chest up for you.', ['squat', 'leg-press']),
+  ], 'The best way to learn the squat. The weight in front keeps your chest up for you.', ['squat', 'leg-press', 'bodyweight-squat']),
+  ex('bodyweight-squat', 'Bodyweight squat', 'legs', ['core'], 'bodyweight', 'beginner', [
+    'Stand with your feet shoulder-width apart, toes turned out a little.',
+    'Push your hips back and bend your knees, reaching your arms forward for balance.',
+    'Go down until your hips are level with your knees, then stand back up.',
+  ], 'Keep your heels down and your chest up. When 20 reps feels easy, hold a dumbbell and do goblet squats.', ['goblet-squat', 'squat']),
+  ex('smith-squat', 'Smith machine squat', 'legs', [], 'machine', 'beginner', [
+    'Set the bar at shoulder height and step under it so it rests on your upper back.',
+    'Stand with your feet shoulder-width apart, a little in front of the bar, and twist the bar to unhook it.',
+    'Squat down until your hips are level with your knees, then drive back up.',
+    'Twist the bar back onto the hooks when you’re done.',
+  ], 'Set the safety stops just below your lowest point. The machine guides the bar, so you can think only about your legs.', ['squat', 'hack-squat', 'leg-press']),
   ex('leg-press', 'Leg press', 'legs', [], 'machine', 'beginner', [
     'Sit with your back flat on the pad and your feet shoulder-width apart on the platform.',
     'Release the safety and lower the platform until your knees are bent to about 90°.',
@@ -274,11 +304,28 @@ export const EXERCISES = [
     'Stop when you feel a strong stretch in your hamstrings, around mid-shin.',
     'Push your hips forward to stand back up.',
   ], 'Keep the bar touching your legs and your back flat the whole way.', ['deadlift', 'leg-curl', 'back-extension']),
+  ex('sumo-deadlift', 'Sumo deadlift', 'legs', ['back'], 'barbell', 'intermediate', [
+    'Stand with your feet wide and your toes turned out, the bar over the middle of your feet.',
+    'Bend down and grip the bar with your hands inside your knees, arms straight.',
+    'Push your knees out, lift your chest and stand up tall, pushing the floor away.',
+    'Lower the bar the same way, keeping it close to your body.',
+  ], 'The wide stance keeps your back more upright and works your glutes and inner thighs more than a normal deadlift.', ['deadlift', 'rdl', 'goblet-squat']),
+  ex('kettlebell-swing', 'Kettlebell swing', 'legs', ['back', 'core'], 'kettlebell', 'intermediate', [
+    'Stand with your feet a little wider than your shoulders and a kettlebell on the floor in front of you.',
+    'Hinge at your hips, grab the handle with both hands and hike it back between your legs.',
+    'Drive your hips forward hard to swing the kettlebell up to chest height.',
+    'Let it swing back between your legs and go straight into the next rep.',
+  ], 'The power comes from your hips, not your arms. Your arms just hold on.', ['rdl', 'hip-thrust', 'deadlift']),
   ex('walking-lunge', 'Walking lunges', 'legs', [], 'dumbbell', 'beginner', [
     'Stand tall with a dumbbell in each hand.',
     'Take a long step forward and lower your back knee towards the floor.',
     'Push through your front foot and step through into the next lunge.',
-  ], 'Longer steps work your glutes more, shorter steps work your quads more.', ['bulgarian-split-squat', 'step-up']),
+  ], 'Longer steps work your glutes more, shorter steps work your quads more.', ['bulgarian-split-squat', 'step-up', 'reverse-lunge']),
+  ex('reverse-lunge', 'Reverse lunge', 'legs', [], 'bodyweight', 'beginner', [
+    'Stand tall with your hands on your hips, or a dumbbell in each hand.',
+    'Take a big step backwards and lower your back knee towards the floor.',
+    'Push through your front foot to step back up to standing. Switch legs each rep.',
+  ], 'Stepping back is easier on your knees than stepping forward, so it’s a good lunge to start with.', ['walking-lunge', 'bulgarian-split-squat', 'step-up']),
   ex('bulgarian-split-squat', 'Bulgarian split squat', 'legs', [], 'dumbbell', 'intermediate', [
     'Stand a big step in front of a bench and put the top of your back foot on it.',
     'Holding dumbbells, lower your back knee straight down towards the floor.',
@@ -289,6 +336,12 @@ export const EXERCISES = [
     'Put one foot on the box and push through it to stand up on top.',
     'Step back down slowly with the other foot.',
   ], 'Push through the foot on the box. Don’t bounce off the back foot.', ['walking-lunge', 'bulgarian-split-squat']),
+  ex('box-jump', 'Box jump', 'legs', [], 'bodyweight', 'intermediate', [
+    'Stand about a foot in front of a sturdy box, feet hip-width apart.',
+    'Swing your arms back, bend your knees, then jump up onto the box.',
+    'Land softly on your whole foot with your knees bent, then stand up tall.',
+    'Step back down, one foot at a time.',
+  ], 'Step down, don’t jump down. Start with a low box: one you can land on quietly.', ['step-up', 'goblet-squat']),
   ex('leg-extension', 'Leg extension', 'legs', [], 'machine', 'beginner', [
     'Sit with the pad on the front of your ankles and your knees lined up with the machine’s pivot.',
     'Straighten your legs to lift the pad.',
@@ -315,6 +368,16 @@ export const EXERCISES = [
     'Keep your leg nearly straight and push it back behind you.',
     'Squeeze your glute at the top, then return slowly. Switch legs.',
   ], 'Move only your leg. Don’t arch your lower back to get it higher.', ['hip-thrust', 'glute-bridge']),
+  ex('hip-abduction', 'Hip abduction machine', 'legs', [], 'machine', 'beginner', [
+    'Sit in the machine with the pads against the outside of your knees.',
+    'Push your knees out as wide as you can.',
+    'Hold for a second, then let them come back together slowly.',
+  ], 'Works the side of your glutes. Lean forward slightly to feel it more.', ['cable-kickback', 'glute-bridge']),
+  ex('hip-adduction', 'Hip adduction machine', 'legs', [], 'machine', 'beginner', [
+    'Sit in the machine with your legs apart and the pads against the inside of your knees.',
+    'Squeeze your legs together until the pads meet.',
+    'Let them open back out slowly.',
+  ], 'Only open as wide as feels comfortable. Strong inner thighs help keep your knees steady when you squat.', ['sumo-deadlift', 'goblet-squat']),
   ex('calf-raise', 'Standing calf raise', 'legs', [], 'machine', 'beginner', [
     'Stand with the balls of your feet on the edge of a step or the machine’s platform.',
     'Lower your heels as far as you can.',
@@ -366,8 +429,38 @@ export const EXERCISES = [
     'Lie on your back with your knees bent and your hands lightly behind your head.',
     'Curl your shoulders up off the floor towards your knees.',
     'Lower slowly.',
-  ], 'Don’t pull on your neck. Your hands are only there to support your head.', ['cable-crunch', 'dead-bug']),
+  ], 'Don’t pull on your neck. Your hands are only there to support your head.', ['cable-crunch', 'dead-bug', 'bicycle-crunch']),
+  ex('bicycle-crunch', 'Bicycle crunch', 'core', [], 'bodyweight', 'beginner', [
+    'Lie on your back with your hands behind your head and your knees lifted to 90°.',
+    'Bring one elbow towards the opposite knee while you straighten the other leg.',
+    'Switch sides in a slow pedalling motion. Each side counts as one rep.',
+  ], 'Turn your shoulders, not just your elbows, and keep your lower back on the floor.', ['crunch', 'russian-twist']),
+  ex('sit-up', 'Sit-ups', 'core', [], 'bodyweight', 'beginner', [
+    'Lie on your back with your knees bent, feet flat and your hands lightly behind your head.',
+    'Curl your body all the way up until your chest is close to your knees.',
+    'Lower yourself back down slowly.',
+  ], 'Hook your feet under something if they lift off the floor. Don’t pull on your neck.', ['crunch', 'cable-crunch']),
+  ex('mountain-climber', 'Mountain climbers', 'core', ['shoulders', 'legs'], 'bodyweight', 'beginner', [
+    'Start at the top of a push-up, hands under your shoulders and your body in a straight line.',
+    'Drive one knee towards your chest, then put that foot back.',
+    'Switch legs quickly, as if running in place. Each leg counts as one rep.',
+  ], 'Keep your hips level with your shoulders. Go slow for more core work, fast for cardio.', ['plank', 'dead-bug']),
 ];
+
+// Exercises with a photo in img/exercises/. The rest show a plain tile.
+const WITH_PHOTO = new Set([
+  'bench-press', 'incline-bench-press', 'db-bench-press', 'incline-db-press', 'chest-fly', 'cable-crossover', 'pec-deck',
+  'machine-chest-press', 'push-up', 'chest-dips',
+  'deadlift', 'pull-up', 'chin-up', 'lat-pulldown', 'db-row', 'back-extension', 'shrug',
+  'overhead-press', 'db-shoulder-press', 'machine-shoulder-press', 'arnold-press', 'lateral-raise', 'cable-lateral-raise',
+  'rear-delt-fly', 'front-raise', 'upright-row',
+  'barbell-curl', 'db-curl', 'hammer-curl', 'concentration-curl', 'preacher-curl', 'triceps-pushdown',
+  'overhead-triceps-extension', 'dips', 'bench-dip',
+  'squat', 'front-squat', 'goblet-squat', 'bodyweight-squat', 'smith-squat', 'leg-press', 'rdl', 'sumo-deadlift',
+  'kettlebell-swing', 'walking-lunge', 'reverse-lunge', 'bulgarian-split-squat', 'step-up', 'box-jump', 'leg-extension',
+  'leg-curl', 'hip-abduction', 'hip-adduction', 'glute-bridge',
+  'plank', 'side-plank', 'ab-wheel', 'russian-twist', 'crunch', 'bicycle-crunch', 'sit-up', 'mountain-climber',
+]);
 
 const byId = new Map(EXERCISES.map((e) => [e.id, e]));
 const byName = new Map(EXERCISES.map((e) => [e.name.toLowerCase(), e]));
@@ -384,8 +477,11 @@ export function exerciseByName(name) {
 export const equipmentName = (id) => EQUIPMENT.find((e) => e.id === id)?.name ?? '';
 export const levelName = (id) => LEVELS.find((l) => l.id === id)?.name ?? '';
 
-// Resolved from this file so it works from any page.
+export const hasPhoto = (exercise) => WITH_PHOTO.has(exercise?.id);
+
+// Resolved from this file so it works from any page. null when there's no photo.
 export function exercisePhotoUrl(exercise, { thumb = false } = {}) {
+  if (!hasPhoto(exercise)) return null;
   return new URL(`../../img/exercises/${thumb ? 'thumb/' : ''}${exercise.id}.webp`, import.meta.url).href;
 }
 

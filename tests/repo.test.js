@@ -75,7 +75,7 @@ import {
 import { RECIPES, CATEGORIES, getRecipe, findRecipes, isHighProtein, photoUrl } from '../js/recipes/index.js';
 import { STARTER_PLAN } from '../js/views/alerts.js';
 import { pushAlertDocs, createPush } from '../js/push.js';
-import { EXERCISES, getExercise, exerciseByName, findExercises } from '../js/training/exercises.js';
+import { EXERCISES, getExercise, exerciseByName, findExercises, hasPhoto, exercisePhotoUrl } from '../js/training/exercises.js';
 import { PROGRAMS, getProgram, programDays } from '../js/training/programs.js';
 import { nextOccurrence, alertPayload, zonedParts } from '../functions/schedule.js';
 
@@ -372,6 +372,17 @@ await test('exercise library and programs are consistent', () => {
   for (const p of PROGRAMS) for (const d of p.days) for (const x of d.exercises) if (!getExercise(x.ex)) throw new Error(`${p.id}: unknown exercise ${x.ex}`);
   assertEqual(exerciseByName('  BENCH press ')?.id, 'bench-press');
   assertEqual(findExercises({ part: 'legs', equipment: 'machine', text: 'calf' }).map((e) => e.id), ['calf-raise', 'seated-calf-raise']);
+});
+
+await test('exercise photos: the app shows the ones tools/exercise_photos.json lists', async () => {
+  const listed = Object.keys(await (await fetch('../tools/exercise_photos.json', { cache: 'no-store' })).json()).filter((k) => !k.startsWith('_'));
+  for (const id of listed) if (!getExercise(id)) throw new Error(`photo for unknown exercise ${id}`);
+  assertEqual(EXERCISES.filter(hasPhoto).map((e) => e.id).sort(), listed.sort());
+  assertEqual(exercisePhotoUrl(getExercise('hip-thrust')), null, 'no photo, no address');
+  const url = exercisePhotoUrl(getExercise('squat'), { thumb: true });
+  if (!url.endsWith('/img/exercises/thumb/squat.webp')) throw new Error(url);
+  const res = await fetch(url, { cache: 'no-store' });
+  if (!res.ok) throw new Error(`${url}: ${res.status}`);
 });
 
 await test('splitBalance: weekly sets per muscle, helpers count half', () => {

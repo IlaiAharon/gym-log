@@ -30,7 +30,7 @@ export function title({ params }) {
 export function kicker({ params }) {
   const e = params[0] && getExercise(params[0]);
   if (e) return `Exercise · ${equipmentName(e.equipment)}`;
-  return `${EXERCISES.length} exercises with photos`;
+  return `${EXERCISES.length} exercises`;
 }
 
 export function render(el, ctx) {

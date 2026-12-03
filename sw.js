@@ -9,7 +9,7 @@
 // An old app version can run under a newer worker, so keep the messages below
 // ('getVersions', 'useVersion', 'installVersion', 'versions') working the same
 // way in every release.
-const VERSION = 'v27';
+const VERSION = 'v28';
 const CACHE = `gym-log-${VERSION}`;
 // Versions before this one have no version switcher in Settings, so they get
 // a small "Back to newest" bar added (VERSION_BAR below).
@@ -23,9 +23,13 @@ const KEEP = 5;
 // with gym-log-, so it's never mistaken for a version.
 const META = 'app-versions';
 const META_KEY = './__versions.json';
-// Recipe and exercise photos are kept as they're first seen, in a cache that
-// survives app updates (it doesn't start with gym-log-), so they work offline afterwards.
+// Recipe and exercise photos are kept as they're first seen, in caches that
+// survive app updates (they don't start with gym-log-), so they work offline afterwards.
 const PHOTOS = 'recipe-photos';
+// Exercise photos have their own cache. Change its number when photos are
+// replaced at the same address, so phones drop the old ones and fetch the new.
+// (Before 2 they were kept in PHOTOS.)
+const EXERCISE_PHOTOS = 'exercise-photos-2';
 const SDK = 'https://www.gstatic.com/firebasejs/13.4.0/'; // keep in sync with js/firebase.js
 
 const FILES = [
@@ -293,11 +297,22 @@ self.addEventListener('activate', (event) => {
       const meta = await readMeta();
       if (!meta.chosen || !(await caches.has(cacheName(meta.chosen)))) meta.chosen = VERSION;
       await prune(meta);
+      await dropOldExercisePhotos();
       await self.clients.claim();
       await tellClients();
     })(),
   );
 });
+
+// Removes exercise photos kept from before EXERCISE_PHOTOS last changed.
+async function dropOldExercisePhotos() {
+  const keys = await caches.keys();
+  await Promise.all(keys.filter((k) => k.startsWith('exercise-photos-') && k !== EXERCISE_PHOTOS).map((k) => caches.delete(k)));
+  if (!keys.includes(PHOTOS)) return;
+  const photos = await caches.open(PHOTOS);
+  const old = (await photos.keys()).filter((r) => new URL(r.url).pathname.includes('/img/exercises/'));
+  await Promise.all(old.map((r) => photos.delete(r)));
+}
 
 self.addEventListener('message', (event) => {
   const { type, version } = event.data ?? {};
@@ -399,7 +414,7 @@ self.addEventListener('fetch', (event) => {
   }
   if (sameOrigin && (url.pathname.includes('/img/recipes/') || url.pathname.includes('/img/exercises/'))) {
     event.respondWith(
-      caches.open(PHOTOS).then(async (cache) => {
+      caches.open(url.pathname.includes('/img/exercises/') ? EXERCISE_PHOTOS : PHOTOS).then(async (cache) => {
         const cached = await cache.match(request, { ignoreSearch: true });
         if (cached) return cached;
         const response = await fetch(request);
