@@ -10,7 +10,6 @@ import {
   RANKS,
   ACHIEVEMENTS,
   USERNAME_RULE,
-  heatLevel,
   heatmapWeeks,
   radarPercent,
   rankFor,
@@ -115,15 +114,49 @@ function rankSheet(power) {
   ]);
 }
 
-// Gym-days grid from a { date: sets } lookup.
-function gymDays(view, { setsOn, namesOn, todayKey, yearWorkouts }) {
+const setText = (s) => (Number(s.kg) ? `${formatKg(s.kg)} kg × ${s.reps}` : `${s.reps} reps`);
+
+// What was lifted in one finished workout: each exercise with its ticked sets.
+function workoutBreakdown(w) {
+  const minutes = w.startedAt && w.finishedAt ? Math.round((w.finishedAt - w.startedAt) / 60000) : 0;
+  const rows = (w.exercises ?? [])
+    .map((ex) => ({ name: ex.name, sets: (ex.sets ?? []).filter((s) => s.done) }))
+    .filter((ex) => ex.sets.length);
+  return h(
+    'div',
+    { class: 'day-workout' },
+    h(
+      'p',
+      { class: 'day-workout-head' },
+      h('span', { class: 'day-workout-name' }, w.dayName || 'Workout'),
+      h('span', { class: 'meta' }, [minutes ? `${minutes} min` : null, plural(rows.reduce((n, ex) => n + ex.sets.length, 0), 'set')].filter(Boolean).join(' · ')),
+    ),
+    rows.length
+      ? h(
+          'ul',
+          { class: 'day-ex-list' },
+          rows.map((ex) =>
+            h('li', { class: 'day-ex' }, h('span', { class: 'day-ex-name' }, ex.name), h('span', { class: 'day-sets' }, ex.sets.map((s) => h('span', { class: 'day-set' }, setText(s))))),
+          ),
+        )
+      : h('p', { class: 'meta' }, 'No sets ticked.'),
+  );
+}
+
+// Gym-days grid from a { date: sets } lookup. workoutsOn(date), when given,
+// lists that day's finished workouts so a tap shows every exercise and set.
+function gymDays(view, { setsOn, namesOn, workoutsOn, todayKey, yearWorkouts }) {
   const weeks = heatmapWeeks(todayKey);
   const key = view.selectedDay;
-  let caption = 'Tap a day to see it.';
+  let caption = workoutsOn ? 'Tap a day to see the workout.' : 'Tap a day to see it.';
+  let details = null;
   if (key) {
     const sets = setsOn(key);
     if (sets === undefined) caption = `${formatShortDate(key)} · Rest day`;
-    else caption = [formatShortDate(key), namesOn?.(key)?.join(' + '), plural(sets, 'set')].filter(Boolean).join(' · ');
+    else if (workoutsOn) {
+      caption = formatShortDate(key);
+      details = workoutsOn(key).map(workoutBreakdown);
+    } else caption = [formatShortDate(key), namesOn?.(key)?.join(' + '), plural(sets, 'set')].filter(Boolean).join(' · ');
   }
   const scroller = h(
     'div',
@@ -132,7 +165,7 @@ function gymDays(view, { setsOn, namesOn, todayKey, yearWorkouts }) {
       weeks,
       todayKey,
       selected: key,
-      levelOf: (k) => (setsOn(k) === undefined ? 0 : heatLevel(setsOn(k), true)),
+      isOn: (k) => setsOn(k) !== undefined,
       label: `Gym days: ${plural(yearWorkouts, 'workout')} in the last year`,
       onSelect: (k) => {
         view.selectedDay = view.selectedDay === k ? null : k;
@@ -148,18 +181,12 @@ function gymDays(view, { setsOn, namesOn, todayKey, yearWorkouts }) {
     'section',
     { class: 'card heat-card' },
     scroller,
-    h('p', { class: 'heat-caption', 'aria-live': 'polite' }, caption),
+    h('div', { 'aria-live': 'polite' }, h('p', { class: 'heat-caption' }, caption), details),
     h(
       'div',
       { class: 'heat-foot' },
       h('span', { class: 'meta' }, `${plural(yearWorkouts, 'workout')} in 12 months`),
-      h(
-        'span',
-        { class: 'heat-legend', 'aria-hidden': 'true' },
-        'Less',
-        [0, 1, 2, 3, 4].map((lv) => h('i', { class: `lv-${lv}` })),
-        'More',
-      ),
+      h('span', { class: 'heat-legend', 'aria-hidden': 'true' }, h('i', { class: 'is-on' }), 'Gym day'),
     ),
   );
 }
@@ -745,6 +772,7 @@ function ownProfile(view, ctx) {
     gymDays(view, {
       setsOn: (k) => stats.activity[k]?.sets,
       namesOn: (k) => stats.activity[k]?.names,
+      workoutsOn: (k) => repo.getWorkouts().filter((w) => w.status === 'done' && w.date === k),
       todayKey: stats.todayKey,
       yearWorkouts: stats.yearWorkouts,
     }),

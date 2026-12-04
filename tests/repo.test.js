@@ -26,7 +26,6 @@ import {
 import {
   guessBodyParts,
   dailyActivity,
-  heatLevel,
   heatmapWeeks,
   weekStreaks,
   radarScores,
@@ -530,15 +529,13 @@ await test('new exercises are tagged; old ones get tagged once; tags can be fixe
   assertEqual(store.snapshot().profile.exercises.b, { name: 'Mystery', primary: 'core', secondary: ['arms'] });
 });
 
-await test('dailyActivity and heatLevel count done sets in finished workouts', () => {
+await test('dailyActivity counts done sets in finished workouts', () => {
   const workouts = [
     wk('2026-11-02', [['x', 'Bench', [[50, 5], [50, 5], [50, 5, false]]]], { dayName: 'Push' }),
     wk('2026-11-02', [['y', 'Row', [[40, 8]]]], { dayName: 'Pull' }),
     wk('2026-11-03', [['x', 'Bench', [[50, 5]]]], { status: 'active' }),
   ];
   assertEqual(dailyActivity(workouts), { '2026-11-02': { sets: 3, names: ['Push', 'Pull'] } });
-  assertEqual([0, 1, 9, 10, 17, 18, 25, 26].map((n) => heatLevel(n)), [0, 1, 1, 2, 2, 3, 3, 4]);
-  assertEqual(heatLevel(0, true), 1);
   const weeks = heatmapWeeks('2026-11-30');
   assertEqual([weeks.length, weeks[52][0], weeks[52][1], parseDateKey(weeks[0][0]).getDay()], [53, '2026-11-29', '2026-11-30', 0]);
 });

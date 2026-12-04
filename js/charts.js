@@ -32,7 +32,7 @@ const LEFT = 30;
 const TOP = 18;
 
 // weeks: columns of 7 date keys (Sunday first). levelOf(key) -> 0..4.
-export function heatmap({ weeks, levelOf, todayKey, selected, label, onSelect }) {
+export function heatmap({ weeks, isOn, todayKey, selected, label, onSelect }) {
   const width = LEFT + weeks.length * STEP;
   const height = TOP + 7 * STEP;
   // A month's name sits over the week that contains its 1st.
@@ -45,7 +45,7 @@ export function heatmap({ weeks, levelOf, todayKey, selected, label, onSelect })
   weeks.forEach((week, col) =>
     week.forEach((key, row) => {
       if (key > todayKey) return;
-      const classes = ['heat-cell', `lv-${levelOf(key)}`, key === todayKey && 'is-today', key === selected && 'is-selected'];
+      const classes = ['heat-cell', isOn(key) && 'is-on', key === todayKey && 'is-today', key === selected && 'is-selected'];
       cells.push(
         s('rect', {
           class: classes.filter(Boolean).join(' '),

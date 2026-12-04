@@ -108,16 +108,6 @@ export function dailyActivity(workouts) {
   return days;
 }
 
-// 0 = no workout, then 4 steps by sets that day. A workout with no sets ticked still shows.
-export const HEAT_STEPS = [10, 18, 26];
-export function heatLevel(sets, present = sets > 0) {
-  if (!present) return 0;
-  if (sets >= HEAT_STEPS[2]) return 4;
-  if (sets >= HEAT_STEPS[1]) return 3;
-  if (sets >= HEAT_STEPS[0]) return 2;
-  return 1;
-}
-
 // Columns of 7 days (Sunday first) ending with the week containing today.
 export function heatmapWeeks(todayKey = dateKey(), weeks = 53) {
   const first = addDays(weekStart(todayKey), -7 * (weeks - 1));

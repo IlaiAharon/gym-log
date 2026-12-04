@@ -50,10 +50,7 @@
   --accent: #5a24d4; /* now / selected: today, the current set, focus */
   --accent-text: #c4b5fd;
   --accent-soft: rgb(90 36 212 / 0.24);
-  --lv1: #3a3a3e;
-  --lv2: #5a5a5f;
-  --lv3: #8e8e93;
-  --lv4: #d2d2d4;
+  --heat-on: #22a35a; /* a day you trained, on the gym-days grid */
   --on-accent: #fff;
   --up: #30d158; /* better (text only) */
   --down: #ff8a7a; /* worse or destructive (text only) */
@@ -111,10 +108,7 @@ html[data-look='violet'] {
   --on-fill: #fff;
   --cta: var(--accent);
   --on-cta: #fff;
-  --lv1: #2a2a2d;
-  --lv2: #3a3a3e;
-  --lv3: #4f4f54;
-  --lv4: #6b6b70;
+  --heat-on: var(--accent);
 }
 
 *,
@@ -2136,34 +2130,24 @@ span.rank-chip {
   font-family: var(--font);
 }
 
+/* Two states only: green (violet in the Violet look) if you trained, grey if not. */
 .heat-cell {
   cursor: pointer;
+  fill: var(--s2);
 }
 
-.lv-0 {
-  fill: var(--s2);
-  background: var(--s2);
-}
-.lv-1 {
-  fill: var(--lv1);
-  background: var(--lv1);
-}
-.lv-2 {
-  fill: var(--lv2);
-  background: var(--lv2);
-}
-.lv-3 {
-  fill: var(--lv3);
-  background: var(--lv3);
-}
-.lv-4 {
-  fill: var(--lv4);
-  background: var(--lv4);
+.heat-cell.is-on {
+  fill: var(--heat-on);
 }
 
 .heat-cell.is-today {
   stroke: var(--accent);
   stroke-width: 2;
+}
+
+/* A violet ring would vanish on a violet cell. */
+html[data-look='violet'] .heat-cell.is-today.is-on {
+  stroke: var(--accent-text);
 }
 
 .heat-cell.is-selected {
@@ -2188,7 +2172,7 @@ span.rank-chip {
 .heat-legend {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: 6px;
   color: var(--muted);
   font-size: var(--t-caption);
 }
@@ -2199,12 +2183,60 @@ span.rank-chip {
   border-radius: 3px;
 }
 
-.heat-legend i:first-child {
-  margin-left: 4px;
+.heat-legend i.is-on {
+  background: var(--heat-on);
 }
 
-.heat-legend i:last-of-type {
-  margin-right: 4px;
+/* The tapped day's workout, under the grid. */
+.day-workout {
+  margin: 0 16px 12px;
+  padding: 12px 14px;
+  border-radius: var(--r-inner);
+  background: var(--s2);
+}
+
+.day-workout-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 0 8px;
+}
+
+.day-workout-name {
+  font-size: var(--t-label);
+  font-weight: 600;
+}
+
+.day-ex-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.day-ex {
+  padding: 8px 0;
+  border-top: 1px solid var(--s3);
+}
+
+.day-ex-name {
+  display: block;
+  margin-bottom: 6px;
+  font-size: var(--t-body);
+}
+
+.day-sets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.day-set {
+  padding: 3px 9px;
+  border-radius: var(--r-pill);
+  background: var(--s3);
+  font-size: var(--t-caption);
+  font-variant-numeric: tabular-nums;
 }
 
 /* Body-part radar. */
