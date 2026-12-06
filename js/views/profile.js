@@ -51,7 +51,19 @@ export function kicker({ params, social, user }) {
 
 // ---------- Shared pieces ----------
 
+// Google account photos only. Anyone can write any address in their own request
+// or profile, and a photo from their own server would tell them who looked at it.
+function safePhoto(photoURL) {
+  try {
+    const url = new URL(photoURL);
+    return url.protocol === 'https:' && url.hostname.endsWith('.googleusercontent.com') ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
 function avatar(name, photoURL, size = 'big') {
+  photoURL = photoURL ? safePhoto(photoURL) : null;
   const initials = String(name || '?')
     .split(/\s+/)
     .filter(Boolean)

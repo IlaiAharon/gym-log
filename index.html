@@ -9,6 +9,11 @@
     <meta name="theme-color" content="#000000" />
     <meta name="color-scheme" content="dark only" />
     <meta name="description" content="Personal gym log that works offline." />
+    <!-- Scripts only from this site, the Firebase SDK and Google sign-in; photos only from here and Google. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="script-src 'self' https://www.gstatic.com https://apis.google.com; img-src 'self' data: blob: https://*.googleusercontent.com; object-src 'none'; base-uri 'self'; form-action 'none'"
+    />
     <title>Gym Log</title>
     <link rel="manifest" href="manifest.webmanifest" />
     <link rel="icon" type="image/png" href="icons/glyph-192.png" />

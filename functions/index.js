@@ -30,6 +30,12 @@ const VAPID_SUBJECT = defineString('VAPID_SUBJECT', {
 const LATE_LIMIT = 60 * 60 * 1000; // an alert more than an hour late is skipped, not sent
 const MAX_PER_RUN = 400;
 const GONE = new Set([404, 410]); // the phone unsubscribed or the address expired
+const MAX_DEVICES = 10; // per person; anything past this is ignored, not sent to
+
+// Browsers' own push services only (same list as pushServices() in firestore.rules),
+// so a made-up "phone" can't make this server send requests to other sites.
+const PUSH_SERVICES =
+  /^https:\/\/(fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|web\.push\.apple\.com|[a-z0-9-]+\.notify\.windows\.com)\/.+$/;
 
 export const sendMealAlerts = onSchedule(
   {
@@ -81,7 +87,7 @@ export const sendMealAlerts = onSchedule(
           return;
         }
 
-        if (!devicesByUser.has(userRef.id)) devicesByUser.set(userRef.id, userRef.collection('push').get());
+        if (!devicesByUser.has(userRef.id)) devicesByUser.set(userRef.id, userRef.collection('push').limit(MAX_DEVICES).get());
         const devices = await devicesByUser.get(userRef.id);
         const message = alertPayload(snap.id, alert);
         const payload = JSON.stringify(message);
@@ -90,6 +96,7 @@ export const sendMealAlerts = onSchedule(
         await Promise.all(
           devices.docs.map(async (device) => {
             const { endpoint, keys } = device.data();
+            if (typeof endpoint !== 'string' || !PUSH_SERVICES.test(endpoint)) return;
             try {
               await webpush.sendNotification({ endpoint, keys }, payload, { vapidDetails, TTL: 3600, urgency: 'high', topic });
               sent += 1;

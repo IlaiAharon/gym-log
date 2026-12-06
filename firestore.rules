@@ -32,6 +32,32 @@ service cloud.firestore {
       return signedIn() && exists(/databases/$(database)/documents/profiles/$(uid)/friends/$(request.auth.uid));
     }
 
+    // Chrome, Edge and Samsung (FCM), Firefox, Safari and Windows push addresses.
+    // Same list as PUSH_SERVICES in functions/index.js.
+    function pushServices() {
+      return '^https://(fcm[.]googleapis[.]com|updates[.]push[.]services[.]mozilla[.]com|web[.]push[.]apple[.]com|[a-z0-9-]+[.]notify[.]windows[.]com)/.+$';
+    }
+
+    function usernameDoc(name) {
+      return /databases/$(database)/documents/usernames/$(name);
+    }
+
+    // The name and photo shown next to an @username.
+    function validCard(data) {
+      return data.keys().hasOnly(['uid', 'displayName', 'photoURL'])
+        && data.uid == request.auth.uid
+        && data.displayName is string && data.displayName.size() <= 200
+        && (data.photoURL == null || (data.photoURL is string && data.photoURL.size() <= 2000));
+    }
+
+    // A new @username replaces the old one: whatever name my profile had must be
+    // gone after this write, so one account can't hoard names.
+    function freesOldName(name) {
+      let profile = /databases/$(database)/documents/profiles/$(request.auth.uid);
+      let old = exists(profile) ? get(profile).data.get('username', null) : null;
+      return old == null || old == name || !existsAfter(usernameDoc(old));
+    }
+
     match /users/{uid} {
       allow read, write: if isOwner(uid);
 
@@ -47,7 +73,8 @@ service cloud.firestore {
         allow create, update: if isOwner(uid)
           && request.resource.data.keys().hasOnly(['endpoint', 'keys', 'device', 'updatedAt'])
           && request.resource.data.endpoint is string
-          && request.resource.data.endpoint.matches('https://.+')
+          // Only the browsers' own push services, so the sender can't be pointed at other sites.
+          && request.resource.data.endpoint.matches(pushServices())
           && request.resource.data.endpoint.size() <= 1000
           && request.resource.data['keys'] is map;
       }
@@ -70,13 +97,18 @@ service cloud.firestore {
     }
 
     match /usernames/{name} {
-      allow read: if signedIn();
+      // Looking up one exact @username only: nobody can download the list of everyone.
+      allow get: if signedIn();
+      // Plain a-z, 0-9 and _ (no look-alike Unicode letters), claimed in the same
+      // write that puts it on my profile, and freeing my old name.
       allow create: if signedIn()
         && name.matches('^[a-z0-9_]{3,20}$')
-        && request.resource.data.uid == request.auth.uid;
+        && validCard(request.resource.data)
+        && getAfter(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.username == name
+        && freesOldName(name);
       allow update: if signedIn()
         && resource.data.uid == request.auth.uid
-        && request.resource.data.uid == request.auth.uid;
+        && validCard(request.resource.data);
       allow delete: if signedIn() && resource.data.uid == request.auth.uid;
     }
 
@@ -98,10 +130,21 @@ service cloud.firestore {
     match /friendRequests/{id} {
       allow read: if signedIn()
         && (resource.data.from == request.auth.uid || resource.data.to == request.auth.uid);
+      // The @username the other person sees must really be the sender's, so nobody
+      // can send a request that looks like it's from someone they know.
       allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['from', 'to', 'fromName', 'fromUsername', 'fromPhoto', 'toUsername', 'toName', 'createdAt'])
         && request.resource.data.from == request.auth.uid
+        && request.resource.data.to is string
         && request.resource.data.to != request.auth.uid
-        && id == request.resource.data.from + '_' + request.resource.data.to;
+        && id == request.resource.data.from + '_' + request.resource.data.to
+        && request.resource.data.fromUsername is string
+        && request.resource.data.fromUsername.matches('^[a-z0-9_]{3,20}$')
+        && get(usernameDoc(request.resource.data.fromUsername)).data.uid == request.auth.uid
+        && request.resource.data.fromName is string
+        && request.resource.data.fromName.size() <= 200
+        && (request.resource.data.fromPhoto == null
+          || (request.resource.data.fromPhoto is string && request.resource.data.fromPhoto.size() <= 2000));
       allow delete: if signedIn()
         && (resource.data.from == request.auth.uid || resource.data.to == request.auth.uid);
     }
