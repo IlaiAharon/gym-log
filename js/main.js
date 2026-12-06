@@ -502,7 +502,7 @@ function updateResumeBar() {
   if (resumeEl.dataset.workout === `${active.id}:${active.dayName}`) return;
   resumeEl.dataset.workout = `${active.id}:${active.dayName}`;
   clear(resumeEl).append(
-    h('p', { class: 'banner-text' }, `${active.dayName} in progress`),
+    h('p', { class: 'banner-text' }, active.reopened ? `Editing ${active.dayName}` : `${active.dayName} in progress`),
     h('a', { class: 'btn btn-small', href: '#/workout' }, 'Resume'),
   );
 }

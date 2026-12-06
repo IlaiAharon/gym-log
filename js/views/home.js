@@ -83,11 +83,11 @@ export function render(el, { repo, navigate }) {
   function progressCard(active) {
     const { done, total } = countSets(active);
     const minutes = Math.max(0, Math.round((Date.now() - active.startedAt) / 60000));
-    const when = active.date === dateKey() ? `${minutes} min` : formatDayMonth(active.date);
+    const when = active.date === dateKey() && !active.reopened ? `${minutes} min` : formatDayMonth(active.date);
     return h(
       'section',
       { class: 'card hero', 'aria-label': `${active.dayName} in progress` },
-      h('p', { class: 'caption' }, h('span', { class: 'now-dot', 'aria-hidden': 'true' }), `In progress · ${when}`),
+      h('p', { class: 'caption' }, h('span', { class: 'now-dot', 'aria-hidden': 'true' }), `${active.reopened ? 'Editing' : 'In progress'} · ${when}`),
       h('span', { class: 'hero-text' }, active.dayName),
       h(
         'div',
@@ -95,7 +95,7 @@ export function render(el, { repo, navigate }) {
         h('div', { class: 'progress', 'aria-hidden': 'true' }, h('span', { class: 'progress-fill', style: `--progress:${total ? (done / total) * 100 : 0}%` })),
         h('p', { class: 'caption' }, `${done} of ${plural(total, 'set', 'sets')} done`),
       ),
-      h('a', { class: 'btn btn-big', href: '#/workout' }, h('span', { html: ICONS.play }), 'Resume workout'),
+      h('a', { class: 'btn btn-big', href: '#/workout' }, h('span', { html: ICONS.play }), active.reopened ? 'Back to editing' : 'Resume workout'),
     );
   }
 

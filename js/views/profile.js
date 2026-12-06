@@ -117,7 +117,8 @@ function rankSheet(power) {
 const setText = (s) => (Number(s.kg) ? `${formatKg(s.kg)} kg × ${s.reps}` : `${s.reps} reps`);
 
 // What was lifted in one finished workout: each exercise with its ticked sets.
-function workoutBreakdown(w) {
+// actions: { edit(w), remove(w) } adds buttons to fix or delete it (your own workouts).
+function workoutBreakdown(w, actions = null) {
   const minutes = w.startedAt && w.finishedAt ? Math.round((w.finishedAt - w.startedAt) / 60000) : 0;
   const rows = (w.exercises ?? [])
     .map((ex) => ({ name: ex.name, sets: (ex.sets ?? []).filter((s) => s.done) }))
@@ -140,22 +141,36 @@ function workoutBreakdown(w) {
           ),
         )
       : h('p', { class: 'meta' }, 'No sets ticked.'),
+    actions
+      ? h(
+          'div',
+          { class: 'day-workout-actions' },
+          h('button', { class: 'btn btn-small btn-quiet', type: 'button', onclick: () => actions.edit(w) }, 'Edit'),
+          h('button', { class: 'btn btn-small btn-danger-quiet', type: 'button', onclick: () => actions.remove(w) }, 'Delete'),
+        )
+      : null,
   );
 }
 
 // Gym-days grid from a { date: sets } lookup. workoutsOn(date), when given,
 // lists that day's finished workouts so a tap shows every exercise and set.
-function gymDays(view, { setsOn, namesOn, workoutsOn, todayKey, yearWorkouts }) {
+// actions (your own profile): { edit, remove, logOn(date) } to fix, delete or add a workout.
+function gymDays(view, { setsOn, namesOn, workoutsOn, todayKey, yearWorkouts, actions = null }) {
   const weeks = heatmapWeeks(todayKey);
   const key = view.selectedDay;
   let caption = workoutsOn ? 'Tap a day to see the workout.' : 'Tap a day to see it.';
   let details = null;
   if (key) {
     const sets = setsOn(key);
-    if (sets === undefined) caption = `${formatShortDate(key)} · Rest day`;
-    else if (workoutsOn) {
+    if (sets === undefined) {
+      caption = `${formatShortDate(key)} · Rest day`;
+      // Forgot to log one? Add it to this day.
+      if (actions && key <= todayKey) {
+        details = h('div', { class: 'day-workout-actions' }, h('button', { class: 'btn btn-small btn-quiet', type: 'button', onclick: () => actions.logOn(key) }, 'Log a workout on this day'));
+      }
+    } else if (workoutsOn) {
       caption = formatShortDate(key);
-      details = workoutsOn(key).map(workoutBreakdown);
+      details = workoutsOn(key).map((w) => workoutBreakdown(w, actions));
     } else caption = [formatShortDate(key), namesOn?.(key)?.join(' + '), plural(sets, 'set')].filter(Boolean).join(' · ');
   }
   const scroller = h(
@@ -720,6 +735,48 @@ function strengthSection(view, { repo, stats }) {
   return h('section', { class: 'card chart-card' }, select, chips, body);
 }
 
+// ---------- Fixing past workouts ----------
+
+function pastWorkoutActions(repo, navigate) {
+  const busy = () => {
+    const active = repo.getActiveWorkout();
+    if (!active) return false;
+    toast(`Finish or discard ${active.dayName} first.`);
+    return true;
+  };
+  return {
+    edit(w) {
+      if (busy()) return;
+      if (repo.reopenWorkout(w.id)) navigate('#/workout');
+    },
+    async remove(w) {
+      const ok = await confirmDialog({
+        title: `Delete ${w.dayName || 'this workout'}?`,
+        body: `The workout from ${formatShortDate(w.date)} and its sets are removed from your history and records.`,
+        confirmLabel: 'Delete workout',
+        danger: true,
+      });
+      if (!ok) return;
+      const copy = structuredClone(w);
+      repo.deleteWorkout(w);
+      toast('Workout deleted', { action: 'Undo', onAction: () => repo.saveWorkout(copy) });
+    },
+    async logOn(date) {
+      if (busy()) return;
+      const days = repo.getDays().filter((d) => d.exercises.length);
+      if (!days.length) {
+        toast('Add exercises to a day in Split first.');
+        return;
+      }
+      const id = await actionSheet({
+        title: `Which workout on ${formatShortDate(date)}?`,
+        actions: days.map((d) => ({ id: d.id, label: d.name, detail: plural(d.exercises.length, 'exercise') })),
+      });
+      if (id && repo.startWorkout(id, date)) navigate('#/workout');
+    },
+  };
+}
+
 // ---------- Own profile ----------
 
 function ownProfile(view, ctx) {
@@ -775,6 +832,7 @@ function ownProfile(view, ctx) {
       workoutsOn: (k) => repo.getWorkouts().filter((w) => w.status === 'done' && w.date === k),
       todayKey: stats.todayKey,
       yearWorkouts: stats.yearWorkouts,
+      actions: pastWorkoutActions(repo, navigate),
     }),
     sectionTitle('Body parts', h('span', { class: 'meta' }, `last ${RADAR_DAYS} days`)),
     bodyRadar(view, {

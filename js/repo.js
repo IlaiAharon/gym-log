@@ -255,6 +255,13 @@ export function createRepo(store) {
       return weeklyGoal;
     },
 
+    // Rest between sets in seconds, 0 for no rest timer.
+    setRestSeconds(value) {
+      const restSeconds = clampInt(value, 0, 600);
+      saveProfile({ settings: { restSeconds } });
+      return restSeconds;
+    },
+
     getStats,
 
     // ---------- Exercise catalog ----------
@@ -481,7 +488,23 @@ export function createRepo(store) {
     },
 
     finishWorkout(workout) {
-      this.saveWorkout({ ...workout, status: 'done', finishedAt: Date.now() });
+      // A finished workout opened again to fix it keeps the time it first ended.
+      const { reopened, ...rest } = workout;
+      const finishedAt = reopened?.finishedAt ?? Date.now();
+      this.saveWorkout({ ...rest, status: 'done', finishedAt });
+      // Saving merges into the stored workout, so the marker has to be removed by name.
+      if (reopened !== undefined) write(store.mergeMonth(monthKey(workout.date), { workouts: { [workout.id]: { reopened: store.del() } } }));
+    },
+
+    // Opens a finished workout in the workout screen again, to fix or add sets.
+    // Returns false while another workout is in progress.
+    reopenWorkout(id) {
+      if (this.getActiveWorkout()) return false;
+      const workout = this.getWorkout(id);
+      if (!workout || workout.status !== 'done') return false;
+      const { finishedAt, ...rest } = workout;
+      this.saveWorkout({ ...rest, status: 'active', reopened: { finishedAt: finishedAt ?? null } });
+      return true;
     },
 
     deleteWorkout(workout) {
@@ -545,6 +568,13 @@ export function createRepo(store) {
     deleteFood(date, id) {
       if (!foodDay(state.months, date).some((e) => e.id === id)) return;
       writeMonthValue(monthKey(date), ['food', date, id], undefined);
+    },
+
+    // Puts back a removed entry (from getFoodDay) as it was, for Undo.
+    restoreFood(date, entry) {
+      if (!isDateKey(date) || !entry?.id) return;
+      const { id, ...rest } = entry;
+      writeMonthValue(monthKey(date), ['food', date, id], cleanFood(rest));
     },
 
     recentFoods(limit = 30, todayKey = dateKey()) {

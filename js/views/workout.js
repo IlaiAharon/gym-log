@@ -31,6 +31,11 @@ const FIELDS = {
   reps: { step: 1, max: MAX_REPS, parse: parseReps, format: String, inputmode: 'numeric', label: 'reps' },
 };
 
+// The rest timer between sets. Kept outside the screen so it keeps counting
+// when you look at another screen and come back: { workoutId, endsAt, total } or null.
+let rest = null;
+const REST_NUDGE = 15; // seconds added or taken off by the timer's - and + buttons
+
 export function title({ repo }) {
   return repo.getActiveWorkout()?.dayName ?? 'Workout';
 }
@@ -38,6 +43,7 @@ export function title({ repo }) {
 export function kicker({ repo }) {
   const active = repo.getActiveWorkout();
   if (!active) return '';
+  if (active.reopened) return `Editing · ${formatLongDate(active.date)}`;
   return active.date === dateKey() ? 'Workout' : `Workout on ${formatLongDate(active.date)}`;
 }
 
@@ -62,6 +68,7 @@ export function render(el, { repo, navigate }) {
 
   const w = structuredClone(active);
   document.body.classList.add('has-footer');
+  let mounted = true;
 
   // ---------- Saving ----------
 
@@ -95,7 +102,7 @@ export function render(el, { repo, navigate }) {
 
   // ---------- Stats ----------
 
-  const isToday = w.date === dateKey();
+  const isToday = w.date === dateKey() && !w.reopened; // an edited workout shows its date, not a clock
   const timeValue = h('span', { class: 'metric metric-tile' });
   const volumeValue = h('span', { class: 'metric metric-tile' });
   const setsValue = h('span', { class: 'metric metric-tile' });
@@ -274,6 +281,8 @@ export function render(el, { repo, navigate }) {
             const again = list.querySelector(`[data-ex="${exIndex}"] .set-row:nth-child(${setIndex + 1}) .check`);
             again?.classList.add('just-done');
             again?.focus();
+            const { done, total } = countSets(w);
+            if (done < total && isToday && !w.reopened) startRest();
           }
         },
       },
@@ -369,9 +378,18 @@ export function render(el, { repo, navigate }) {
       save();
       toast('Swapped for this workout only. Your split is unchanged.');
     } else if (choice === 'removeSet') {
-      ex.sets.pop();
+      const removed = ex.sets.pop();
       redrawExercise(exIndex);
       save();
+      toast(`Set ${ex.sets.length + 1} removed`, {
+        action: 'Undo',
+        onAction: () => {
+          if (!mounted || !w.exercises.includes(ex)) return;
+          ex.sets.push(removed);
+          drawAll();
+          save();
+        },
+      });
     } else if (choice === 'up' || choice === 'down') {
       const target = exIndex + (choice === 'up' ? -1 : 1);
       [w.exercises[exIndex], w.exercises[target]] = [w.exercises[target], w.exercises[exIndex]];
@@ -388,9 +406,18 @@ export function render(el, { repo, navigate }) {
         });
         if (!ok) return;
       }
-      w.exercises.splice(exIndex, 1);
+      const [removed] = w.exercises.splice(exIndex, 1);
       drawAll();
       save();
+      toast(`Removed ${ex.name}`, {
+        action: 'Undo',
+        onAction: () => {
+          if (!mounted || w.exercises.includes(removed)) return;
+          w.exercises.splice(Math.min(exIndex, w.exercises.length), 0, removed);
+          drawAll();
+          save();
+        },
+      });
     }
   }
 
@@ -422,32 +449,129 @@ export function render(el, { repo, navigate }) {
     }
     repo.finishWorkout(w);
     finished = true;
-    navigate('#/home');
-    toast('Workout saved');
+    rest = null;
+    navigate(w.reopened ? '#/profile' : '#/home');
+    toast(w.reopened ? 'Changes saved' : 'Workout saved');
   }
 
   async function discard() {
-    const ok = await confirmDialog({
-      title: 'Discard this workout?',
-      body: 'Everything logged in it will be deleted.',
-      confirmLabel: 'Discard',
-      danger: true,
-    });
+    const ok = await confirmDialog(
+      w.reopened
+        ? {
+            title: 'Delete this workout?',
+            body: `The whole workout from ${formatDayMonth(w.date)} is removed from your history, not just today’s changes. To keep it, tap Save instead.`,
+            confirmLabel: 'Delete workout',
+            danger: true,
+          }
+        : {
+            title: 'Discard this workout?',
+            body: 'Everything logged in it will be deleted.',
+            confirmLabel: 'Discard',
+            danger: true,
+          },
+    );
     if (!ok) return;
     clearTimeout(saveTimer);
     saveTimer = null;
+    const copy = structuredClone(w);
     repo.deleteWorkout(w);
     finished = true;
+    rest = null;
     navigate('#/home');
-    toast('Workout discarded');
+    toast(w.reopened ? 'Workout deleted' : 'Workout discarded', {
+      action: 'Undo',
+      onAction: () => {
+        // Only while nothing else has been started in its place.
+        if (repo.getActiveWorkout()) return;
+        repo.saveWorkout(copy);
+        navigate('#/workout');
+      },
+    });
+  }
+
+  // ---------- Rest timer ----------
+
+  const restLabel = h('span', { class: 'rest-label' }, 'Rest');
+  const restTime = h('span', { class: 'rest-time' });
+  const restFill = h('span', { class: 'rest-fill' });
+  const restButton = (text, label, onclick) => h('button', { class: 'btn btn-quiet btn-small rest-btn', type: 'button', 'aria-label': label, onclick }, text);
+  const restBar = h(
+    'div',
+    { class: 'rest-bar', role: 'timer', 'aria-label': 'Rest timer', hidden: true },
+    h('span', { class: 'rest-text' }, restLabel, restTime),
+    restButton(`−${REST_NUDGE}`, `${REST_NUDGE} seconds less rest`, () => nudgeRest(-REST_NUDGE)),
+    restButton(`+${REST_NUDGE}`, `${REST_NUDGE} seconds more rest`, () => nudgeRest(REST_NUDGE)),
+    restButton('Skip', 'Skip the rest', () => stopRest()),
+    h('span', { class: 'rest-track', 'aria-hidden': 'true' }, restFill),
+  );
+  let restTick = null;
+  let restOverTimer = null;
+
+  function startRest() {
+    const seconds = repo.getSettings().restSeconds;
+    if (!seconds) return;
+    rest = { workoutId: w.id, endsAt: Date.now() + seconds * 1000, total: seconds * 1000 };
+    drawRest();
+  }
+
+  function nudgeRest(seconds) {
+    if (!rest) return;
+    rest.endsAt += seconds * 1000;
+    rest.total = Math.max(rest.total + seconds * 1000, rest.endsAt - Date.now(), 1000);
+    drawRest();
+  }
+
+  function stopRest() {
+    rest = null;
+    drawRest();
+  }
+
+  function drawRest() {
+    clearTimeout(restOverTimer);
+    restBar.classList.remove('is-over');
+    if (!rest || rest.workoutId !== w.id) {
+      restBar.hidden = true;
+      clearInterval(restTick);
+      restTick = null;
+      return;
+    }
+    const msLeft = rest.endsAt - Date.now();
+    if (msLeft <= 0) {
+      // Just ran out while watching: buzz and say so for a moment. Long gone
+      // (the phone was locked, or another screen was open): just put it away.
+      const justNow = msLeft > -3000;
+      rest = null;
+      clearInterval(restTick);
+      restTick = null;
+      if (!justNow) {
+        restBar.hidden = true;
+        return;
+      }
+      navigator.vibrate?.([200, 100, 200]);
+      restBar.classList.add('is-over');
+      restLabel.textContent = 'Rest over. Next set';
+      restTime.textContent = '';
+      restFill.style.setProperty('--progress', '0%');
+      restOverTimer = setTimeout(() => (restBar.hidden = true), 4000);
+      return;
+    }
+    const left = Math.ceil(msLeft / 1000);
+    restBar.hidden = false;
+    restLabel.textContent = 'Rest';
+    restTime.textContent = `${Math.floor(left / 60)}:${pad(left % 60)}`;
+    restFill.style.setProperty('--progress', `${Math.min(100, (msLeft / rest.total) * 100)}%`);
+    restTick ??= setInterval(drawRest, 250);
   }
 
   updateTime();
   drawAll();
+  drawRest();
   el.append(
     h(
       'section',
       { class: 'page workout' },
+      // Leaving keeps the workout going: Home and the bar at the bottom bring you back.
+      h('div', { class: 'page-bar' }, h('a', { class: 'back-link', href: '#/home' }, h('span', { html: ICONS.back }), 'Home')),
       h(
         'div',
         { class: 'tiles wk-stats' },
@@ -460,22 +584,26 @@ export function render(el, { repo, navigate }) {
       h(
         'div',
         { class: 'workout-more' },
-        h('button', { class: 'btn btn-danger-quiet', type: 'button', onclick: discard }, 'Discard workout'),
+        h('button', { class: 'btn btn-danger-quiet', type: 'button', onclick: discard }, w.reopened ? 'Delete workout' : 'Discard workout'),
       ),
       h(
         'div',
         { class: 'wk-footer' },
+        restBar,
         h('button', { class: 'btn btn-quiet', type: 'button', onclick: addExercise }, 'Add exercise'),
-        h('button', { class: 'btn', type: 'button', onclick: finish }, 'Finish'),
+        h('button', { class: 'btn', type: 'button', onclick: finish }, w.reopened ? 'Save' : 'Finish'),
       ),
       keybar,
     ),
   );
 
   return () => {
+    mounted = false;
     document.removeEventListener('visibilitychange', onHide);
     document.body.classList.remove('has-footer');
     clearInterval(timeTimer);
+    clearInterval(restTick);
+    clearTimeout(restOverTimer);
     if (!finished) flush();
   };
 }

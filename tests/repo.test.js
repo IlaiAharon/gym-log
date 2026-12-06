@@ -461,6 +461,39 @@ await test('renaming or deleting in the split never changes past workouts', () =
   assertEqual([saved.dayName, saved.exercises[0].name, saved.exercises[0].exId], ['Push', 'Bench press', bench]);
 });
 
+await test('reopening a finished workout to fix it keeps when it ended', () => {
+  const { store, repo, push } = setupSplit();
+  const w = repo.startWorkout(push, '2026-11-20');
+  repo.finishWorkout(w);
+  const finishedAt = repo.getWorkout(w.id).finishedAt;
+  assertEqual(repo.reopenWorkout(w.id), true);
+  const open = repo.getActiveWorkout();
+  assertEqual([open.id, open.status, open.reopened.finishedAt], [w.id, 'active', finishedAt]);
+  open.exercises[0].sets[0].kg = 65;
+  repo.finishWorkout(open);
+  const saved = store.snapshot().months['2026-11'].workouts[w.id];
+  assertEqual([saved.status, saved.finishedAt, saved.reopened, saved.exercises[0].sets[0].kg], ['done', finishedAt, undefined, 65]);
+  assertEqual(repo.getActiveWorkout(), null);
+});
+
+await test('reopening waits while another workout is in progress', () => {
+  const { repo, push, pull } = setupSplit();
+  const old = repo.startWorkout(push, '2026-11-20');
+  repo.finishWorkout(old);
+  repo.startWorkout(pull, '2026-11-24');
+  assertEqual(repo.reopenWorkout(old.id), false);
+  assertEqual(repo.getWorkout(old.id).status, 'done');
+});
+
+await test('setRestSeconds clamps and keeps the weekly goal', () => {
+  const store = createMemoryStore({ profile: { settings: { weeklyGoal: 4 } } });
+  const repo = createRepo(store);
+  assertEqual(repo.getSettings().restSeconds, 120, 'default');
+  assertEqual(repo.setRestSeconds(900), 600);
+  assertEqual(repo.setRestSeconds(-5), 0);
+  assertEqual(store.snapshot().profile.settings, { weeklyGoal: 4, restSeconds: 0 });
+});
+
 await test('changing exercises mid-workout leaves the split alone', () => {
   const { repo, push, row } = setupSplit();
   const before = JSON.stringify(repo.getDay(push));
@@ -809,6 +842,10 @@ await test('repo: food log add, update, delete', () => {
   repo.deleteFood('2026-11-30', id);
   assertEqual(repo.getFoodDay('2026-11-30'), []);
   assertEqual(store.snapshot().months['2026-11'].food['2026-11-30'], {}, 'removed from the store');
+  repo.restoreFood('2026-11-30', entry);
+  const [back] = repo.getFoodDay('2026-11-30');
+  assertEqual([back.id, back.name, back.servings, back.meal, back.at], [id, 'Protein oats', 1.5, 'snack', entry.at], 'undo puts it back as it was');
+  repo.deleteFood('2026-11-30', id);
   assertEqual(repo.addFood('not-a-date', { name: 'x', kcal: 1 }), null);
 });
 

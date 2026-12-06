@@ -178,6 +178,13 @@ export function addFoodSheet({ repo, date, meal = mealForTime() }) {
       };
 
       search.addEventListener('input', render);
+      // Enter in any of the number fields adds what's typed.
+      for (const input of [kcal, protein, carbs, fat]) {
+        input.setAttribute('enterkeyhint', 'done');
+        input.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') submit();
+        });
+      }
       render();
       const labelled = (text, input) => h('label', { class: 'mini-label' }, text, input);
       return [
@@ -300,7 +307,7 @@ export async function editEntry({ repo, date, entry, navigate }) {
     navigate(`#/recipe/${recipe.id}`);
   } else if (choice === 'delete') {
     repo.deleteFood(date, entry.id);
-    toast(`Removed ${entry.name}`);
+    toast(`Removed ${entry.name}`, { action: 'Undo', onAction: () => repo.restoreFood(date, entry) });
   }
 }
 
@@ -495,8 +502,9 @@ export function alertSheet({ repo, alert = null, preset = {} }) {
               class: 'btn btn-danger-quiet',
               type: 'button',
               onclick: () => {
+                const saved = repo.getReminders().find((r) => r.id === alert.id);
                 repo.deleteReminder(alert.id);
-                toast('Alert deleted');
+                toast('Alert deleted', saved ? { action: 'Undo', onAction: () => repo.saveReminder(saved) } : {});
                 close(null);
               },
             },

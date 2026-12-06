@@ -431,6 +431,31 @@ body.kb-open.is-typing:has(.keybar) .toast {
   transform: translate(-50%, 0);
 }
 
+/* A toast with a button (Undo): the button can be tapped while it shows. */
+.toast.has-action {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 4px 4px 20px;
+}
+
+.toast.has-action.is-visible {
+  pointer-events: auto;
+}
+
+.toast-action {
+  flex: none;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: var(--accent-text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
 /* ---------- Buttons ---------- */
 
 /* Primary: the main action. White pill with a black label (violet in the Violet look). */
@@ -1742,6 +1767,83 @@ html[data-look='violet'] .check-box svg {
   background: linear-gradient(rgb(0 0 0 / 0), var(--bg) 40%);
 }
 
+/* Rest timer between sets, above Add exercise and Finish. */
+.rest-bar {
+  position: relative;
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: 1fr auto auto auto;
+  align-items: center;
+  gap: 6px;
+  overflow: hidden;
+  padding: 6px 6px 8px 16px;
+  border: 1px solid var(--accent);
+  border-radius: var(--r-inner);
+  background: var(--s1);
+}
+
+.rest-bar[hidden] {
+  display: none;
+}
+
+.rest-text {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.rest-label {
+  color: var(--muted);
+  font-size: var(--t-body);
+}
+
+.rest-time {
+  color: var(--text);
+  font-size: 22px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.rest-btn {
+  min-width: 52px;
+  padding: 0 10px;
+}
+
+.rest-track {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+}
+
+.rest-fill {
+  display: block;
+  width: var(--progress, 0%);
+  height: 100%;
+  background: var(--accent-text);
+  transition: width 0.25s linear;
+}
+
+.rest-bar.is-over .rest-btn {
+  display: none;
+}
+
+.rest-bar.is-over .rest-label {
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+.rest-bar.is-over {
+  min-height: 48px;
+}
+
+/* Toasts sit above the rest timer while it shows. */
+body.has-footer:has(.rest-bar:not([hidden])) .toast {
+  bottom: calc(var(--bottom-clear) + 156px);
+}
+
 /* The workout has its own footer instead of the nav. */
 body.has-footer .nav {
   display: none;
@@ -2206,6 +2308,18 @@ html[data-look='violet'] .heat-cell.is-today.is-on {
 .day-workout-name {
   font-size: var(--t-label);
   font-weight: 600;
+}
+
+/* Edit and Delete under a past workout, or "Log a workout" on a rest day. */
+.day-workout-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.heat-card > div > .day-workout-actions {
+  margin: 0 16px 12px;
 }
 
 .day-ex-list {
@@ -3705,6 +3819,10 @@ html[data-look='violet'] .heat-cell.is-today.is-on {
 
 .log-row .btn {
   min-height: 52px;
+}
+
+.log-other {
+  margin-top: 10px;
 }
 
 .log-row + .field-status {

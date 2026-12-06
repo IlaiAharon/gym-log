@@ -1,6 +1,6 @@
 // Food › Weight (#/weight): current weight against the goal, a log for today,
 // the chart over time and every weigh-in.
-import { h, clear, toast, actionSheet, confirmDialog } from '../ui.js';
+import { h, clear, toast, actionSheet, confirmDialog, openSheet } from '../ui.js';
 import { dateKey, addDays, parseKg, formatShortDate, formatDayMonth, parseDateKey } from '../logic.js';
 import { formatWeight, formatSigned, weightTrend, weightChange, goalSummary } from '../nutrition.js';
 import { MIN_WEIGHT, MAX_WEIGHT } from '../repo.js';
@@ -120,7 +120,57 @@ export function render(el, ctx) {
       h('div', { class: 'log-row' }, h('span', { class: 'unit-field' }, input, h('span', { class: 'unit' }, 'kg')), h('button', { class: 'btn', type: 'button', onclick: save }, todays ? 'Update' : 'Save')),
       status,
       h('p', { class: 'meta' }, 'Weigh yourself at the same time each day, ideally in the morning before eating.'),
+      h('button', { class: 'btn btn-quiet btn-small log-other', type: 'button', onclick: () => logOtherDay(series) }, 'Log an earlier day'),
     );
+  }
+
+  // A weigh-in you forgot to log: pick the day, then the weight.
+  async function logOtherDay(series) {
+    const saved = await openSheet('other-day-title', (close) => {
+      const yesterday = addDays(today, -1);
+      const date = h('input', { class: 'field', type: 'date', value: yesterday, max: yesterday, required: true, 'aria-label': 'Day' });
+      const kg = h('input', {
+        class: 'field',
+        type: 'text',
+        inputmode: 'decimal',
+        autocomplete: 'off',
+        maxlength: '6',
+        enterkeyhint: 'done',
+        placeholder: series.length ? formatWeight(series[series.length - 1].kg) : '80.0',
+        'aria-label': 'Weight in kg',
+      });
+      const status = h('p', { class: 'field-status', 'data-tone': 'bad', 'aria-live': 'polite' });
+      const submit = () => {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(date.value) || date.value >= today) {
+          status.textContent = 'Pick a day before today.';
+          return;
+        }
+        const value = parseKg(kg.value);
+        if (value === null || value < MIN_WEIGHT || value > MAX_WEIGHT) {
+          status.textContent = `Type your weight in kg, between ${MIN_WEIGHT} and ${MAX_WEIGHT}.`;
+          kg.focus();
+          return;
+        }
+        repo.setWeight(date.value, value);
+        close({ date: date.value, kg: value });
+      };
+      kg.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') submit();
+      });
+      return [
+        h('h2', { id: 'other-day-title', class: 'sheet-title' }, 'Log an earlier day'),
+        h('label', { class: 'field-label' }, 'Day', date),
+        h('label', { class: 'field-label' }, 'Weight', h('span', { class: 'unit-field' }, kg, h('span', { class: 'unit' }, 'kg'))),
+        status,
+        h(
+          'div',
+          { class: 'sheet-actions' },
+          h('button', { class: 'btn btn-quiet', type: 'button', onclick: () => close(null) }, 'Cancel'),
+          h('button', { class: 'btn', type: 'button', onclick: submit }, 'Save'),
+        ),
+      ];
+    });
+    if (saved) toast(`Saved ${formatWeight(saved.kg)} kg for ${formatShortDate(saved.date)}`);
   }
 
   function chartCard(series, goal) {
@@ -242,7 +292,7 @@ export function render(el, ctx) {
       if (kg !== null && !repo.setWeight(point.date, kg)) toast(`Type a weight between ${MIN_WEIGHT} and ${MAX_WEIGHT} kg.`);
     } else if (choice === 'delete') {
       repo.deleteWeight(point.date);
-      toast('Weigh-in deleted');
+      toast('Weigh-in deleted', { action: 'Undo', onAction: () => repo.setWeight(point.date, point.kg) });
     }
   }
 

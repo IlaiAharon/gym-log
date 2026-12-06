@@ -15,6 +15,16 @@ export function render(el, { repo, user, signOut, checkForUpdate, onVersionsChan
     unit: 'per week',
     onChange: (value) => repo.setWeeklyGoal(value),
   });
+  const restText = (seconds) => (seconds ? `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')} min` : 'Off');
+  const rest = stepper({
+    value: repo.getSettings().restSeconds,
+    min: 0,
+    max: 300,
+    step: 15,
+    label: 'rest between sets',
+    format: restText,
+    onChange: (value) => repo.setRestSeconds(value),
+  });
 
   // App version: which one is running, and the others this phone has downloaded.
   const versionText = h(
@@ -149,6 +159,13 @@ export function render(el, { repo, user, signOut, checkForUpdate, onVersionsChan
       h(
         'div',
         { class: 'group' },
+        h('h2', { class: 'group-title' }, 'Rest timer'),
+        h('p', { class: 'row-detail' }, 'Counts down after you tick a set, and buzzes when it’s time for the next one. Set it to Off to hide it.'),
+        rest,
+      ),
+      h(
+        'div',
+        { class: 'group' },
         h('h2', { class: 'group-title' }, 'Look'),
         h('p', { class: 'row-detail' }, 'If your phone’s dark mode makes the white buttons look grey, pick Violet.'),
         lookList,
@@ -183,6 +200,7 @@ export function render(el, { repo, user, signOut, checkForUpdate, onVersionsChan
 
   const stopRepo = repo.subscribe(() => {
     goal.setValue(repo.getSettings().weeklyGoal);
+    rest.setValue(repo.getSettings().restSeconds);
     syncText.textContent = repo.hasPendingWrites()
       ? 'Some changes are waiting to sync. They’re saved on this phone and upload when you’re online.'
       : 'All changes are saved to your account.';

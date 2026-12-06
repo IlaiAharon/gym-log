@@ -346,13 +346,36 @@ export function pickExercise({ title, exercises }) {
   );
 }
 
+// A short message at the bottom. With an action (toast('Removed', { action: 'Undo',
+// onAction })), it has a button and stays a little longer so there's time to tap it.
 let toastTimer;
-export function toast(message) {
+export function toast(message, { action = null, onAction = null } = {}) {
   const el = document.getElementById('toast');
-  el.textContent = message;
-  el.classList.add('is-visible');
+  const hide = () => el.classList.remove('is-visible');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove('is-visible'), 3000);
+  el.replaceChildren(h('span', { class: 'toast-text' }, message));
+  const withAction = Boolean(action && onAction);
+  if (withAction) {
+    el.append(
+      h(
+        'button',
+        {
+          class: 'toast-action',
+          type: 'button',
+          onclick: () => {
+            clearTimeout(toastTimer);
+            hide();
+            el.classList.remove('has-action');
+            onAction();
+          },
+        },
+        action,
+      ),
+    );
+  }
+  el.classList.toggle('has-action', withAction);
+  el.classList.add('is-visible');
+  toastTimer = setTimeout(hide, withAction ? 6000 : 3000);
 }
 
 // Bottom-sheet confirmation. Resolves true when the confirm button is tapped.
