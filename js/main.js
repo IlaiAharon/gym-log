@@ -226,6 +226,13 @@ let cleanupView = null;
 let swRegistration = null;
 let mealAlerts = null;
 let push = null;
+let publishTimer;
+let createAccountStore = null; // account-store.js, loaded with firebase.js
+let deleting = false; // the sign-out at the end of deleting an account shows no sign-in screen
+const PRIVACY_URL = new URL('../privacy.html', import.meta.url).href;
+
+// Shown once on the sign-in screen after the account is deleted.
+const DELETED_KEY = 'gymlog-account-deleted';
 
 start();
 
@@ -244,6 +251,7 @@ async function start() {
     ({ createPushStore } = await import('./push-store.js'));
     ({ createSocial } = await import('./social.js'));
     ({ buildPublicProfile } = await import('./stats.js'));
+    ({ createAccountStore } = await import('./account-store.js'));
   } catch (err) {
     console.error(err);
     showMessage(
@@ -254,16 +262,9 @@ async function start() {
   }
 
   fb.onUserChanged((nextUser) => {
-    repo?.stop();
-    repo = null;
-    social?.stop();
-    social = null;
-    mealAlerts?.stop();
-    mealAlerts = null;
-    push?.stop();
-    push = null;
-    clearTimeout(publishTimer);
+    stopSession();
     user = nextUser;
+    if (deleting) return;
     if (!user) {
       showSignIn();
       return;
@@ -300,7 +301,6 @@ async function start() {
   });
 
   // Friends see a summary of your training. Rewritten shortly after anything changes.
-  let publishTimer;
   function schedulePublish() {
     clearTimeout(publishTimer);
     publishTimer = setTimeout(() => {
@@ -324,6 +324,19 @@ async function start() {
     const index = e.state?.screen;
     goingBack = typeof index === 'number' && index < screenIndex;
   });
+}
+
+// Stops everything that reads or writes the signed-in account.
+function stopSession() {
+  repo?.stop();
+  repo = null;
+  social?.stop();
+  social = null;
+  mealAlerts?.stop();
+  mealAlerts = null;
+  push?.stop();
+  push = null;
+  clearTimeout(publishTimer);
 }
 
 // ---------- Screens before sign-in ----------
@@ -384,9 +397,15 @@ function showSignIn() {
       { class: 'welcome' },
       h('h1', { class: 'welcome-mark' }, 'Gym Log'),
       h('p', { class: 'welcome-line' }, 'Log every set, even with no signal. Your workouts sync to your Google account.'),
-      h('div', { class: 'welcome-actions' }, error, button),
+      h('div', { class: 'welcome-actions' }, deletedNote(), error, button, h('a', { class: 'welcome-link', href: PRIVACY_URL }, 'Privacy: what Gym Log keeps')),
     ),
   );
+}
+
+function deletedNote() {
+  if (!sessionStorage.getItem(DELETED_KEY)) return null;
+  sessionStorage.removeItem(DELETED_KEY);
+  return h('p', { class: 'welcome-note', role: 'status' }, 'Your account and everything in it was deleted.');
 }
 
 function signInErrorMessage(err) {
@@ -398,6 +417,8 @@ function signInErrorMessage(err) {
       return 'Chrome blocked the sign-in window. Allow pop-ups for this site, then try again.';
     case 'auth/network-request-failed':
       return 'Signing in needs internet. Connect and try again. After that, the app works offline.';
+    case 'auth/user-mismatch':
+      return 'That’s a different Google account. Pick the one you use for Gym Log.';
     case 'auth/unauthorized-domain':
       return 'This web address isn’t allowed to sign in yet. Add it under Authentication > Settings > Authorized domains in the Firebase console.';
     default:
@@ -468,7 +489,7 @@ function renderRoute() {
   const view = VIEWS.find((v) => v.id === id);
   cleanupView?.();
   cleanupView = null;
-  const ctx = { repo, social, push, user, params, navigate, signOut, checkForUpdate, onVersionsChange, listVersions, switchVersion, screenReport, getRegistration: () => swRegistration };
+  const ctx = { repo, social, push, user, params, navigate, signOut, deleteAccount, checkForUpdate, onVersionsChange, listVersions, switchVersion, screenReport, getRegistration: () => swRegistration };
   // Each screen has a title and an optional small line above it. Views whose
   // title depends on data that arrives later call ctx.refreshTitle().
   const text = (value) => (typeof value === 'function' ? value(ctx) : value) ?? '';
@@ -558,6 +579,55 @@ async function signOut() {
     if (!confirmed) return;
   }
   await fb.signOutUser();
+}
+
+// Settings › Delete my account: every trace of it, from the server and this phone.
+async function deleteAccount() {
+  if (!navigator.onLine) {
+    toast('Deleting your account needs internet. Connect and try again.');
+    return;
+  }
+  const confirmed = await confirmDialog({
+    title: 'Delete your account?',
+    body:
+      'This deletes your workouts, food log, body weight, goals, meal alerts, @username, friends and the summary they see, ' +
+      'on every phone, and your Gym Log sign-in. It can’t be undone. Google will ask you to sign in once more to confirm.',
+    confirmLabel: 'Delete everything',
+    danger: true,
+  });
+  if (!confirmed) return;
+  const account = createAccountStore(user.uid);
+  try {
+    // Straight after the tap: a sign-in window opened later is blocked.
+    await account.confirmIdentity();
+  } catch (err) {
+    toast(`Nothing was deleted. ${signInErrorMessage(err)}`);
+    return;
+  }
+  showMessage('Deleting your account…', 'Keep Gym Log open. This takes a few seconds.');
+  deleting = true;
+  stopSession();
+  try {
+    const subscription = await swRegistration?.pushManager?.getSubscription();
+    await subscription?.unsubscribe();
+  } catch {
+    // The server copy of the push address is deleted either way.
+  }
+  try {
+    await account.deleteEverything();
+  } catch (err) {
+    console.error('Account deletion failed', err);
+    showMessage(
+      'Your account wasn’t fully deleted',
+      `Something went wrong (${err?.code || err?.message || 'unknown error'}). Reopen Gym Log and try again from Settings.`,
+    );
+    deleting = false;
+    viewEl.querySelector('.welcome').append(h('button', { class: 'btn', type: 'button', onclick: () => location.reload() }, 'Reopen Gym Log'));
+    return;
+  }
+  for (const key of ['gymlog-push-here', 'gymlog-meal-alerts-checked']) localStorage.removeItem(key);
+  sessionStorage.setItem(DELETED_KEY, '1');
+  location.replace(location.pathname);
 }
 
 async function requestPersistentStorage() {

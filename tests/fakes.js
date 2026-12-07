@@ -233,3 +233,31 @@ export function createPushStore() {
     },
   };
 }
+
+// ---------- Deleting the account (stand-in for js/account-store.js) ----------
+// window.testAccount.failNext = true makes the next deletion fail, to test the error screen.
+window.testAccount = { failNext: false, confirmed: 0 };
+
+export function createAccountStore(uid) {
+  return {
+    async confirmIdentity() {
+      window.testAccount.confirmed += 1;
+    },
+    async deleteEverything() {
+      if (window.testAccount.failNext) {
+        window.testAccount.failNext = false;
+        throw Object.assign(new Error('Test failure'), { code: 'test/failed' });
+      }
+      const social = JSON.parse(localStorage.getItem(SOCIAL_KEY) || 'null') ?? seedSocial();
+      for (const [name, owner] of Object.entries(social.usernames)) if (owner.uid === uid) delete social.usernames[name];
+      for (const [id, r] of Object.entries(social.requests)) if (r.from === uid || r.to === uid) delete social.requests[id];
+      for (const friendUid of Object.keys(social.friends[uid] ?? {})) delete social.friends[friendUid]?.[uid];
+      delete social.friends[uid];
+      delete social.profiles[uid];
+      localStorage.setItem(SOCIAL_KEY, JSON.stringify(social));
+      localStorage.removeItem(PUSH_KEY);
+      localStorage.removeItem(DATA_KEY);
+      localStorage.setItem(SIGNED_OUT_KEY, '1');
+    },
+  };
+}

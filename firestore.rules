@@ -99,6 +99,8 @@ service cloud.firestore {
     match /usernames/{name} {
       // Looking up one exact @username only: nobody can download the list of everyone.
       allow get: if signedIn();
+      // ...and listing only my own, so deleting my account can find them all.
+      allow list: if signedIn() && resource.data.uid == request.auth.uid;
       // Plain a-z, 0-9 and _ (no look-alike Unicode letters), claimed in the same
       // write that puts it on my profile, and freeing my old name.
       allow create: if signedIn()

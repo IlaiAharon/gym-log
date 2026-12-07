@@ -9,7 +9,7 @@
 // An old app version can run under a newer worker, so keep the messages below
 // ('getVersions', 'useVersion', 'installVersion', 'versions') working the same
 // way in every release.
-const VERSION = 'v31';
+const VERSION = 'v32';
 const CACHE = `gym-log-${VERSION}`;
 // Versions before this one have no version switcher in Settings, so they get
 // a small "Back to newest" bar added (VERSION_BAR below).
@@ -35,6 +35,7 @@ const SDK = 'https://www.gstatic.com/firebasejs/13.4.0/'; // keep in sync with j
 const FILES = [
   './',
   './index.html',
+  './privacy.html',
   './manifest.webmanifest',
   './firebase-config.js',
   './css/app.css',
@@ -53,6 +54,7 @@ const FILES = [
   './js/reminders.js',
   './js/push.js',
   './js/push-store.js',
+  './js/account-store.js',
   './js/recipes/index.js',
   './js/recipes/breakfast.js',
   './js/recipes/lunch.js',

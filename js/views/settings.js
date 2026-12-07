@@ -3,9 +3,11 @@ import { h, clear, stepper, toast, actionSheet, confirmDialog, ICONS, currentLoo
 export const title = 'Settings';
 export const kicker = 'Account and app';
 
+const PRIVACY_URL = new URL('../../privacy.html', import.meta.url).href;
+
 const versionNumber = (version) => Number(String(version).replace(/^v/, '')) || 0;
 
-export function render(el, { repo, user, signOut, checkForUpdate, onVersionsChange, listVersions, switchVersion, screenReport }) {
+export function render(el, { repo, user, signOut, deleteAccount, checkForUpdate, onVersionsChange, listVersions, switchVersion, screenReport }) {
   const syncText = h('p', { class: 'row-detail' });
   const goal = stepper({
     value: repo.getSettings().weeklyGoal,
@@ -191,6 +193,23 @@ export function render(el, { repo, user, signOut, checkForUpdate, onVersionsChan
         h('h2', { class: 'group-title' }, 'Screen check'),
         h('p', { class: 'row-detail' }, 'What this phone reports about its screen. Useful if something sits under the phone’s bars.'),
         h('p', { class: 'row-detail screen-report' }, screenReport()),
+      ),
+      h(
+        'div',
+        { class: 'group' },
+        h('h2', { class: 'group-title' }, 'Privacy'),
+        h(
+          'p',
+          { class: 'row-detail' },
+          'What Gym Log keeps, who can see it, and how to remove it. No ads, no tracking, and nothing is sold.',
+        ),
+        h('a', { class: 'btn btn-quiet', href: PRIVACY_URL }, 'Read the privacy note'),
+        h(
+          'p',
+          { class: 'row-detail' },
+          'Deleting your account removes all your data from every phone and from Gym Log’s servers. It can’t be undone.',
+        ),
+        h('button', { class: 'btn btn-danger-quiet', type: 'button', onclick: deleteAccount }, 'Delete my account'),
       ),
       h('button', { class: 'btn btn-danger-quiet', type: 'button', onclick: signOut }, 'Sign out'),
     ),

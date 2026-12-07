@@ -9,6 +9,8 @@ import {
   signInWithPopup,
   onAuthStateChanged,
   signOut,
+  reauthenticateWithPopup,
+  deleteUser,
 } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js';
 import {
   initializeFirestore,
@@ -26,6 +28,9 @@ import {
   query,
   where,
   runTransaction,
+  getDocs,
+  terminate,
+  clearIndexedDbPersistence,
 } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
 import { firebaseConfig } from '../firebase-config.js';
 
@@ -56,6 +61,25 @@ export function signOutUser() {
   return signOut(auth);
 }
 
+// Google sign-in again, to prove it's really you. Firebase only deletes an
+// account that signed in moments ago.
+export function confirmWithGoogle() {
+  const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: 'select_account' });
+  return reauthenticateWithPopup(auth.currentUser, provider);
+}
+
+// Removes the sign-in account itself (and signs out). The data goes first: see account-store.js.
+export function deleteSignedInUser() {
+  return deleteUser(auth.currentUser);
+}
+
+// Wipes this phone's offline copy of the database. The page must reload afterwards.
+export async function clearOfflineCopy() {
+  await terminate(db);
+  await clearIndexedDbPersistence(db);
+}
+
 export {
   doc,
   collection,
@@ -69,4 +93,5 @@ export {
   query,
   where,
   runTransaction,
+  getDocs,
 };

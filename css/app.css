@@ -674,6 +674,10 @@ body.kb-open.is-typing:has(.keybar) .toast {
   margin-top: 4px;
 }
 
+.group .btn + .row-detail {
+  margin-top: 16px;
+}
+
 /* Small numbered circle (exercise order). */
 .num {
   display: grid;
@@ -802,6 +806,58 @@ body.kb-open.is-typing:has(.keybar) .toast {
 
 .welcome-error:empty {
   display: none;
+}
+
+.welcome-note {
+  margin: 0;
+  color: var(--muted);
+}
+
+.welcome-link {
+  justify-self: center;
+  padding: 8px;
+  color: var(--muted);
+  font-size: var(--t-caption);
+}
+
+/* ---------- Privacy note (privacy.html) ---------- */
+
+.privacy {
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: 24px 16px 48px;
+  line-height: 1.5;
+}
+
+.privacy h1 {
+  margin: 16px 0 4px;
+  font-size: var(--t-hero);
+  font-weight: 600;
+  line-height: 1.05;
+}
+
+.privacy h2 {
+  margin: 28px 0 6px;
+  font-size: var(--t-title);
+  font-weight: 600;
+}
+
+.privacy p,
+.privacy li {
+  color: var(--muted);
+}
+
+.privacy strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.privacy ul {
+  padding-left: 1.2em;
+}
+
+.privacy a {
+  color: var(--text);
 }
 
 /* ---------- Sheets ---------- */
