@@ -46,7 +46,7 @@ export function onUserChanged(callback) {
   return () => {};
 }
 
-// How the test user signed in: 'google.com', 'apple.com' or 'password'.
+// How the test user signed in: 'google.com' or 'password'.
 const METHOD_KEY = 'gymlog-test-method';
 const authError = (code) => Object.assign(new Error(code), { code });
 
@@ -58,10 +58,6 @@ function signInAs(method) {
 
 export async function signInWithGoogle() {
   signInAs('google.com');
-}
-
-export async function signInWithApple() {
-  signInAs('apple.com');
 }
 
 // Password "wrong" fails, like a mistyped one; anything else signs in.

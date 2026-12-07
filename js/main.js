@@ -1,4 +1,4 @@
-import { firebaseConfig, appleSignIn } from '../firebase-config.js';
+import { firebaseConfig } from '../firebase-config.js';
 import { h, clear, toast, confirmDialog, promptDialog, ICONS, applyLook } from './ui.js';
 import { startPainting } from './paint.js';
 import * as home from './views/home.js';
@@ -395,8 +395,6 @@ function showSignIn() {
         note,
         error,
         h('button', { class: 'btn btn-big', type: 'button', onclick: () => attempt(() => fb.signInWithGoogle()) }, 'Sign in with Google'),
-        appleSignIn &&
-          h('button', { class: 'btn btn-big btn-tonal', type: 'button', onclick: () => attempt(() => fb.signInWithApple()) }, 'Sign in with Apple'),
         h('button', { class: 'btn btn-big btn-tonal', type: 'button', onclick: () => showEmail('signin') }, 'Use email instead'),
         privacy,
       ].filter(Boolean),
@@ -689,7 +687,7 @@ async function deleteAccount() {
   }
   const account = createAccountStore(user.uid);
   const method = account.signInMethod();
-  const how = { password: 'You’ll type your password', 'apple.com': 'Apple will ask you to sign in once more' }[method] ?? 'Google will ask you to sign in once more';
+  const how = method === 'password' ? 'You’ll type your password' : 'Google will ask you to sign in once more';
   const confirmed = await confirmDialog({
     title: 'Delete your account?',
     body:

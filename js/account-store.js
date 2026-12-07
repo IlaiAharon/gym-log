@@ -51,11 +51,10 @@ export function createAccountStore(uid) {
   }
 
   return {
-    // 'google.com', 'apple.com' or 'password': email accounts confirm with their password.
+    // 'google.com' or 'password': email accounts confirm with their password.
     signInMethod: () => signInMethod(),
 
-    // Signs in again. Google and Apple open a window: call straight from the tap,
-    // or the browser blocks it.
+    // Signs in again. Google opens a window: call straight from the tap, or the browser blocks it.
     confirmIdentity: (password) => confirmIdentity(password),
 
     // Deletes everything. Safe to run again if it stops halfway.

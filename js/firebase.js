@@ -6,7 +6,6 @@ import {
   browserLocalPersistence,
   browserPopupRedirectResolver,
   GoogleAuthProvider,
-  OAuthProvider,
   EmailAuthProvider,
   signInWithPopup,
   signInWithEmailAndPassword,
@@ -60,20 +59,8 @@ function googleProvider() {
   return provider;
 }
 
-// Sign in with Apple needs setting up first: docs/apple-sign-in.md.
-function appleProvider() {
-  const provider = new OAuthProvider('apple.com');
-  provider.addScope('email');
-  provider.addScope('name');
-  return provider;
-}
-
 export function signInWithGoogle() {
   return signInWithPopup(auth, googleProvider());
-}
-
-export function signInWithApple() {
-  return signInWithPopup(auth, appleProvider());
 }
 
 export function signInWithEmail(email, password) {
@@ -100,7 +87,7 @@ export function signOutUser() {
   return signOut(auth);
 }
 
-// How the signed-in person signs in: 'google.com', 'apple.com' or 'password'.
+// How the signed-in person signs in: 'google.com' or 'password'.
 export function signInMethod() {
   return auth.currentUser?.providerData[0]?.providerId ?? null;
 }
@@ -111,7 +98,7 @@ export function confirmIdentity(password) {
   const user = auth.currentUser;
   const method = signInMethod();
   if (method === 'password') return reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email, password));
-  return reauthenticateWithPopup(user, method === 'apple.com' ? appleProvider() : googleProvider());
+  return reauthenticateWithPopup(user, googleProvider());
 }
 
 // Removes the sign-in account itself (and signs out). The data goes first: see account-store.js.
