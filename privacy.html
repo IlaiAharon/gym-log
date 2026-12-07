@@ -21,12 +21,20 @@
       <p>Last updated 7 December 2026.</p>
       <p>
         Gym Log is a small personal project, not a company. It has <strong>no ads, no analytics and no tracking</strong>,
-        it never sells or shares your data for marketing, and it never emails you.
+        it never sells or shares your data for marketing, and the only emails it sends are sign-in ones you ask for,
+        like a password reset link.
       </p>
 
       <h2>What Gym Log keeps</h2>
       <ul>
-        <li><strong>From your Google sign-in:</strong> your name, email address and profile photo.</li>
+        <li>
+          <strong>From how you sign in:</strong> your email address and name, and your profile photo if you use Google.
+          With Apple you can hide your real email; Apple then gives Gym Log a private relay address instead.
+        </li>
+        <li>
+          <strong>If you sign in with email:</strong> your password is handled by Google Firebase, which stores only a
+          scrambled (hashed) form of it. Gym Log itself never sees or stores it.
+        </li>
         <li>
           <strong>What you enter:</strong> workouts, sets and notes, your split and exercises, food log and calorie goals,
           body weight, meal alert times and settings.
@@ -40,7 +48,7 @@
 
       <h2>Where it’s kept</h2>
       <p>
-        In your account on Google Firebase, which runs Gym Log’s database and sign-in, and in an offline copy on each
+        In your account on Google Firebase, which runs Gym Log’s database and all sign-ins, and in an offline copy on each
         phone you sign in on, so the app works without signal. Settings such as the button colour stay only on the
         phone.
       </p>
@@ -61,7 +69,11 @@
 
       <h2>Other services involved</h2>
       <ul>
-        <li><strong>Google</strong> runs the database and sign-in, and serves the Firebase code the app loads.</li>
+        <li>
+          <strong>Google</strong> runs the database and sign-in, sends password reset emails, and serves the Firebase code
+          the app loads.
+        </li>
+        <li><strong>Apple</strong> confirms who you are, if you sign in with Apple.</li>
         <li>
           <strong>Your phone’s push service</strong> (Google, Apple, Mozilla or Microsoft, depending on the browser)
           delivers meal alerts, if you turn them on.
@@ -73,7 +85,7 @@
       </ul>
 
       <h2>Age</h2>
-      <p>Gym Log is not meant for children under 13, and signing in needs a Google account.</p>
+      <p>Gym Log is not meant for children under 13.</p>
 
       <h2>Deleting your data</h2>
       <p>
@@ -82,8 +94,8 @@
         keeps your data in your account. Google may take a short while to clear deleted data from its own systems.
       </p>
       <p>
-        Can’t sign in, or have a question? Open an issue at
-        <a href="https://github.com/IlaiAharon/gym-log/issues">github.com/IlaiAharon/gym-log</a>.
+        Can’t sign in, want your data deleted, or have a question? Email
+        <a href="mailto:ilaiaharon213@gmail.com">ilaiaharon213@gmail.com</a>.
       </p>
 
       <h2>Changes</h2>

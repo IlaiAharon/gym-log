@@ -232,21 +232,23 @@ function swipeToClose(dialog, onClose) {
 }
 
 // Text entry sheet. Resolves the trimmed text, or null when cancelled.
-export function promptDialog({ title, label, value = '', confirmLabel, placeholder = '' }) {
+// type: 'password' hides what's typed and keeps it exactly as typed (no trimming).
+export function promptDialog({ title, label, value = '', confirmLabel, placeholder = '', type = 'text', autocomplete = 'off' }) {
+  const secret = type === 'password';
   return openSheet('prompt-title', (close) => {
     const input = h('input', {
       class: 'field',
-      type: 'text',
+      type,
       value,
       placeholder,
-      maxlength: '40',
-      autocomplete: 'off',
-      autocapitalize: 'sentences',
+      maxlength: secret ? '200' : '40',
+      autocomplete,
+      autocapitalize: secret ? 'off' : 'sentences',
       enterkeyhint: 'done',
       'aria-label': label,
     });
     const submit = () => {
-      const text = input.value.trim();
+      const text = secret ? input.value : input.value.trim();
       if (text) close(text);
       else input.focus();
     };

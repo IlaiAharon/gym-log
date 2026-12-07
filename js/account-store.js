@@ -14,7 +14,8 @@ import {
   query,
   where,
   writeBatch,
-  confirmWithGoogle,
+  signInMethod,
+  confirmIdentity,
   deleteSignedInUser,
   clearOfflineCopy,
 } from './firebase.js';
@@ -50,8 +51,12 @@ export function createAccountStore(uid) {
   }
 
   return {
-    // Opens Google's sign-in window. Call straight from the tap, or the browser blocks it.
-    confirmIdentity: () => confirmWithGoogle(),
+    // 'google.com', 'apple.com' or 'password': email accounts confirm with their password.
+    signInMethod: () => signInMethod(),
+
+    // Signs in again. Google and Apple open a window: call straight from the tap,
+    // or the browser blocks it.
+    confirmIdentity: (password) => confirmIdentity(password),
 
     // Deletes everything. Safe to run again if it stops halfway.
     async deleteEverything() {

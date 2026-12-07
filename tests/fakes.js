@@ -46,9 +46,42 @@ export function onUserChanged(callback) {
   return () => {};
 }
 
-export async function signInWithGoogle() {
+// How the test user signed in: 'google.com', 'apple.com' or 'password'.
+const METHOD_KEY = 'gymlog-test-method';
+const authError = (code) => Object.assign(new Error(code), { code });
+
+function signInAs(method) {
+  localStorage.setItem(METHOD_KEY, method);
   localStorage.removeItem(SIGNED_OUT_KEY);
   location.reload();
+}
+
+export async function signInWithGoogle() {
+  signInAs('google.com');
+}
+
+export async function signInWithApple() {
+  signInAs('apple.com');
+}
+
+// Password "wrong" fails, like a mistyped one; anything else signs in.
+export async function signInWithEmail(email, password) {
+  if (!email.includes('@')) throw authError('auth/invalid-email');
+  if (password === 'wrong') throw authError('auth/invalid-credential');
+  signInAs('password');
+}
+
+// taken@example.com already has an account.
+export async function createEmailAccount(name, email, password) {
+  if (!email.includes('@')) throw authError('auth/invalid-email');
+  if (email === 'taken@example.com') throw authError('auth/email-already-in-use');
+  if (password.length < 6) throw authError('auth/weak-password');
+  signInAs('password');
+}
+
+export async function sendPasswordReset(email) {
+  if (!email.includes('@')) throw authError('auth/invalid-email');
+  window.testResetSentTo = email;
 }
 
 export async function signOutUser() {
@@ -240,7 +273,9 @@ window.testAccount = { failNext: false, confirmed: 0 };
 
 export function createAccountStore(uid) {
   return {
-    async confirmIdentity() {
+    signInMethod: () => localStorage.getItem(METHOD_KEY) || 'google.com',
+    async confirmIdentity(password) {
+      if (this.signInMethod() === 'password' && password === 'wrong') throw authError('auth/invalid-credential');
       window.testAccount.confirmed += 1;
     },
     async deleteEverything() {

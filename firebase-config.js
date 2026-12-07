@@ -16,3 +16,7 @@ export const firebaseConfig = {
 // secret: the matching private key stays on the server. Until this is filled in,
 // the Alerts screen doesn't offer them. Setup: docs/push-setup.md.
 export const vapidPublicKey = 'YOUR_VAPID_PUBLIC_KEY';
+
+// Shows "Sign in with Apple". Turn on only after the Apple and Firebase setup in
+// docs/apple-sign-in.md, or the button just shows an error.
+export const appleSignIn = false;

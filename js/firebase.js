@@ -6,7 +6,14 @@ import {
   browserLocalPersistence,
   browserPopupRedirectResolver,
   GoogleAuthProvider,
+  OAuthProvider,
+  EmailAuthProvider,
   signInWithPopup,
+  signInWithEmailAndPassword,
+  createUserWithEmailAndPassword,
+  sendPasswordResetEmail,
+  updateProfile,
+  reauthenticateWithCredential,
   onAuthStateChanged,
   signOut,
   reauthenticateWithPopup,
@@ -47,10 +54,42 @@ export const db = initializeFirestore(app, {
   localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
 });
 
-export function signInWithGoogle() {
+function googleProvider() {
   const provider = new GoogleAuthProvider();
   provider.setCustomParameters({ prompt: 'select_account' });
-  return signInWithPopup(auth, provider);
+  return provider;
+}
+
+// Sign in with Apple needs setting up first: docs/apple-sign-in.md.
+function appleProvider() {
+  const provider = new OAuthProvider('apple.com');
+  provider.addScope('email');
+  provider.addScope('name');
+  return provider;
+}
+
+export function signInWithGoogle() {
+  return signInWithPopup(auth, googleProvider());
+}
+
+export function signInWithApple() {
+  return signInWithPopup(auth, appleProvider());
+}
+
+export function signInWithEmail(email, password) {
+  return signInWithEmailAndPassword(auth, email, password);
+}
+
+// New email account. The name is what friends see.
+export async function createEmailAccount(name, email, password) {
+  const { user } = await createUserWithEmailAndPassword(auth, email, password);
+  if (name) await updateProfile(user, { displayName: name });
+  return user;
+}
+
+// Firebase sends the reset link. It says nothing about whether the email has an account.
+export function sendPasswordReset(email) {
+  return sendPasswordResetEmail(auth, email);
 }
 
 export function onUserChanged(callback) {
@@ -61,12 +100,18 @@ export function signOutUser() {
   return signOut(auth);
 }
 
-// Google sign-in again, to prove it's really you. Firebase only deletes an
-// account that signed in moments ago.
-export function confirmWithGoogle() {
-  const provider = new GoogleAuthProvider();
-  provider.setCustomParameters({ prompt: 'select_account' });
-  return reauthenticateWithPopup(auth.currentUser, provider);
+// How the signed-in person signs in: 'google.com', 'apple.com' or 'password'.
+export function signInMethod() {
+  return auth.currentUser?.providerData[0]?.providerId ?? null;
+}
+
+// Signing in again, to prove it's really you: Firebase only deletes an account
+// that signed in moments ago. Email accounts pass their password.
+export function confirmIdentity(password) {
+  const user = auth.currentUser;
+  const method = signInMethod();
+  if (method === 'password') return reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email, password));
+  return reauthenticateWithPopup(user, method === 'apple.com' ? appleProvider() : googleProvider());
 }
 
 // Removes the sign-in account itself (and signs out). The data goes first: see account-store.js.

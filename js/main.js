@@ -1,5 +1,5 @@
-import { firebaseConfig } from '../firebase-config.js';
-import { h, clear, toast, confirmDialog, ICONS, applyLook } from './ui.js';
+import { firebaseConfig, appleSignIn } from '../firebase-config.js';
+import { h, clear, toast, confirmDialog, promptDialog, ICONS, applyLook } from './ui.js';
 import { startPainting } from './paint.js';
 import * as home from './views/home.js';
 import * as split from './views/split.js';
@@ -371,33 +371,113 @@ function showSignIn() {
   showChrome(false);
   cleanupView?.();
   cleanupView = null;
+  const note = deletedNote();
   const error = h('p', { class: 'welcome-error', role: 'alert' });
-  const button = h(
-    'button',
-    {
-      class: 'btn btn-big',
-      type: 'button',
-      onclick: async () => {
-        error.textContent = '';
-        button.disabled = true;
-        try {
-          await fb.signInWithGoogle();
-        } catch (err) {
-          error.textContent = signInErrorMessage(err);
-        } finally {
-          button.disabled = false;
-        }
+  const actions = h('div', { class: 'welcome-actions' });
+  const privacy = h('a', { class: 'welcome-link', href: PRIVACY_URL }, 'Privacy: what Gym Log keeps');
+
+  // Runs a sign-in, showing what went wrong. While it runs, every button waits.
+  const attempt = async (signIn) => {
+    error.textContent = '';
+    actions.querySelectorAll('button').forEach((b) => (b.disabled = true));
+    try {
+      await signIn();
+    } catch (err) {
+      error.textContent = signInErrorMessage(err);
+    } finally {
+      actions.querySelectorAll('button').forEach((b) => (b.disabled = false));
+    }
+  };
+
+  function showChoices() {
+    clear(actions).append(
+      ...[
+        note,
+        error,
+        h('button', { class: 'btn btn-big', type: 'button', onclick: () => attempt(() => fb.signInWithGoogle()) }, 'Sign in with Google'),
+        appleSignIn &&
+          h('button', { class: 'btn btn-big btn-tonal', type: 'button', onclick: () => attempt(() => fb.signInWithApple()) }, 'Sign in with Apple'),
+        h('button', { class: 'btn btn-big btn-tonal', type: 'button', onclick: () => showEmail('signin') }, 'Use email instead'),
+        privacy,
+      ].filter(Boolean),
+    );
+  }
+
+  // mode: 'signin' or 'create'.
+  function showEmail(mode) {
+    error.textContent = '';
+    const creating = mode === 'create';
+    const field = (label, attrs) => {
+      const input = h('input', { class: 'field', required: true, ...attrs });
+      return [h('label', { class: 'field-label' }, label, input), input];
+    };
+    const [nameLabel, name] = field('Your name (friends see it)', { type: 'text', autocomplete: 'name', maxlength: '60', autocapitalize: 'words' });
+    const [emailLabel, email] = field('Email', { type: 'email', autocomplete: 'email', inputmode: 'email', autocapitalize: 'off', spellcheck: 'false' });
+    const [passwordLabel, password] = field(creating ? 'Password (at least 8 characters)' : 'Password', {
+      type: 'password',
+      autocomplete: creating ? 'new-password' : 'current-password',
+      minlength: creating ? '8' : null,
+    });
+    const submit = h('button', { class: 'btn btn-big', type: 'submit' }, creating ? 'Create account' : 'Sign in');
+    const form = h(
+      'form',
+      {
+        class: 'welcome-form',
+        novalidate: true,
+        onsubmit: (e) => {
+          e.preventDefault();
+          if (creating && !name.value.trim()) return showProblem(name, 'Type your name.');
+          if (!email.value.trim()) return showProblem(email, 'Type your email.');
+          if (!password.value) return showProblem(password, 'Type your password.');
+          if (creating && password.value.length < 8) return showProblem(password, 'Use at least 8 characters for your password.');
+          attempt(() =>
+            creating
+              ? fb.createEmailAccount(name.value.trim(), email.value.trim(), password.value)
+              : fb.signInWithEmail(email.value.trim(), password.value),
+          );
+        },
       },
-    },
-    'Sign in with Google',
-  );
+      creating && nameLabel,
+      emailLabel,
+      passwordLabel,
+      error,
+      submit,
+    );
+    const showProblem = (input, text) => {
+      error.textContent = text;
+      input.focus();
+    };
+    const resetPassword = async () => {
+      if (!email.value.trim()) return showProblem(email, 'Type your email first, then tap “Forgot password?” again.');
+      await attempt(async () => {
+        await fb.sendPasswordReset(email.value.trim());
+        toast('If that email has a Gym Log account, a reset link is on its way. Check your inbox.');
+      });
+    };
+    clear(actions).append(
+      ...[
+        form,
+        h(
+          'button',
+          { class: 'btn btn-quiet', type: 'button', onclick: () => showEmail(creating ? 'signin' : 'create') },
+          creating ? 'I already have an account' : 'New here? Create an account',
+        ),
+        !creating && h('button', { class: 'btn btn-quiet', type: 'button', onclick: resetPassword }, 'Forgot password?'),
+        h('button', { class: 'btn btn-quiet', type: 'button', onclick: showChoices }, 'Other ways to sign in'),
+        privacy,
+      ].filter(Boolean),
+    );
+    (creating ? name : email).focus();
+  }
+
+  showChoices();
   clear(viewEl).append(
     h(
       'section',
       { class: 'welcome' },
       h('h1', { class: 'welcome-mark' }, 'Gym Log'),
-      h('p', { class: 'welcome-line' }, 'Log every set, even with no signal. Your workouts sync to your Google account.'),
-      h('div', { class: 'welcome-actions' }, deletedNote(), error, button, h('a', { class: 'welcome-link', href: PRIVACY_URL }, 'Privacy: what Gym Log keeps')),
+      h('p', { class: 'welcome-line' }, 'Log every set, even with no signal. Your workouts sync to your account.'),
+      actions,
     ),
   );
 }
@@ -414,11 +494,31 @@ function signInErrorMessage(err) {
     case 'auth/cancelled-popup-request':
       return 'Sign-in was closed before it finished. Tap the button to try again.';
     case 'auth/popup-blocked':
-      return 'Chrome blocked the sign-in window. Allow pop-ups for this site, then try again.';
+      return 'The browser blocked the sign-in window. Allow pop-ups for this site, then try again.';
     case 'auth/network-request-failed':
       return 'Signing in needs internet. Connect and try again. After that, the app works offline.';
     case 'auth/user-mismatch':
-      return 'That’s a different Google account. Pick the one you use for Gym Log.';
+      return 'That’s a different account. Use the one you signed in to Gym Log with.';
+    case 'auth/invalid-credential':
+    case 'auth/invalid-login-credentials':
+    case 'auth/wrong-password':
+    case 'auth/user-not-found':
+      return 'Wrong email or password. Try again, or tap “Forgot password?”.';
+    case 'auth/invalid-email':
+      return 'That email address doesn’t look right.';
+    case 'auth/missing-password':
+      return 'Type your password.';
+    case 'auth/weak-password':
+      return 'Use at least 8 characters for your password.';
+    case 'auth/email-already-in-use':
+      return 'That email already has a Gym Log account. Sign in instead, with the button you used to sign up.';
+    case 'auth/account-exists-with-different-credential':
+      return 'That email already has a Gym Log account that signs in another way. Use the button you signed up with.';
+    case 'auth/too-many-requests':
+      return 'Too many tries. Wait a few minutes, or reset your password.';
+    case 'auth/operation-not-allowed':
+    case 'auth/admin-restricted-operation':
+      return 'This way of signing in isn’t switched on yet. Use another one.';
     case 'auth/unauthorized-domain':
       return 'This web address isn’t allowed to sign in yet. Add it under Authentication > Settings > Authorized domains in the Firebase console.';
     default:
@@ -587,21 +687,29 @@ async function deleteAccount() {
     toast('Deleting your account needs internet. Connect and try again.');
     return;
   }
+  const account = createAccountStore(user.uid);
+  const method = account.signInMethod();
+  const how = { password: 'You’ll type your password', 'apple.com': 'Apple will ask you to sign in once more' }[method] ?? 'Google will ask you to sign in once more';
   const confirmed = await confirmDialog({
     title: 'Delete your account?',
     body:
       'This deletes your workouts, food log, body weight, goals, meal alerts, @username, friends and the summary they see, ' +
-      'on every phone, and your Gym Log sign-in. It can’t be undone. Google will ask you to sign in once more to confirm.',
+      `on every phone, and your Gym Log sign-in. It can’t be undone. ${how} to confirm.`,
     confirmLabel: 'Delete everything',
     danger: true,
   });
   if (!confirmed) return;
-  const account = createAccountStore(user.uid);
+  let password;
+  if (method === 'password') {
+    password = await promptDialog({ title: 'Type your password', label: 'Password', type: 'password', autocomplete: 'current-password', confirmLabel: 'Delete everything' });
+    if (!password) return;
+  }
   try {
     // Straight after the tap: a sign-in window opened later is blocked.
-    await account.confirmIdentity();
+    await account.confirmIdentity(password);
   } catch (err) {
-    toast(`Nothing was deleted. ${signInErrorMessage(err)}`);
+    const wrongPassword = ['auth/invalid-credential', 'auth/invalid-login-credentials', 'auth/wrong-password'].includes(err?.code);
+    toast(`Nothing was deleted. ${wrongPassword ? 'That password isn’t right.' : signInErrorMessage(err)}`);
     return;
   }
   showMessage('Deleting your account…', 'Keep Gym Log open. This takes a few seconds.');
