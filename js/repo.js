@@ -12,13 +12,14 @@ import {
   allWorkouts,
   lastPerformance,
   prefillSets,
+  targetFromSets,
   moveItem,
   dayColor,
   nextDayColor,
   MAX_REPS,
   MAX_KG,
 } from './logic.js';
-import { guessBodyParts, PART_IDS, computeStats } from './stats.js';
+import { guessBodyParts, PART_IDS, computeStats, personalRecords } from './stats.js';
 import { MEALS, ALL_DAYS, parseTime, foodDay, recentFoods, weightSeries, dayTargets } from './nutrition.js';
 
 export const DEFAULT_SETTINGS = { weeklyGoal: 3, restSeconds: 120 };
@@ -166,6 +167,45 @@ export function createRepo(store) {
       if (t) return t;
     }
     return null;
+  }
+
+  // Best set per exercise from finished workouts, recomputed when workouts change.
+  let recordsCache = null;
+  function getRecords() {
+    const workouts = getWorkouts();
+    if (recordsCache?.workouts !== workouts) {
+      const { records } = personalRecords(workouts);
+      recordsCache = { workouts, byId: new Map(records.map((r) => [r.exId, r])) };
+    }
+    return recordsCache.byId;
+  }
+
+  // After a workout is finished, its day in the split takes the sets, reps and
+  // weight just done, so the split always shows the latest numbers. Only for the
+  // newest workout of that day: fixing an old one doesn't wind the split back.
+  function updateSplitFrom(workout) {
+    const day = getDays().find((d) => d.id === workout.dayId);
+    if (!day) return;
+    const newest = getWorkouts().find((w) => w.status === 'done' && w.dayId === day.id);
+    if (newest?.id !== workout.id) return;
+    let changed = false;
+    const used = new Set();
+    const exercises = day.exercises.map((t) => {
+      const i = (workout.exercises ?? []).findIndex((ex, n) => !used.has(n) && ex.exId === t.exId);
+      if (i < 0) return t;
+      used.add(i);
+      const next = targetFromSets(workout.exercises[i].sets);
+      if (!next) return t;
+      const updated = {
+        ...t,
+        sets: clampInt(next.sets, 1, 20),
+        reps: clampInt(next.reps, 0, MAX_REPS),
+        kg: Math.min(MAX_KG, Math.max(0, next.kg)),
+      };
+      if (updated.sets !== t.sets || updated.reps !== t.reps || updated.kg !== t.kg) changed = true;
+      return updated;
+    });
+    if (changed) saveProfile({ days: daysCopy().map((d) => (d.id === day.id ? { ...d, exercises } : d)) });
   }
 
   // ---------- Food, weight and alerts: helpers ----------
@@ -451,6 +491,11 @@ export function createRepo(store) {
       return lastPerformance(getWorkouts(), exId, options);
     },
 
+    // Best set ever for an exercise in finished workouts: { kg, reps, e1rm, date } or null.
+    personalRecord(exId) {
+      return getRecords().get(exId) ?? null;
+    },
+
     // Sets for an exercise added to a workout: from last time, then the split target.
     prefillFor(exId, { count, excludeId, date } = {}) {
       const target = targetFor(exId);
@@ -492,6 +537,7 @@ export function createRepo(store) {
       const { reopened, ...rest } = workout;
       const finishedAt = reopened?.finishedAt ?? Date.now();
       this.saveWorkout({ ...rest, status: 'done', finishedAt });
+      updateSplitFrom({ ...rest, status: 'done', finishedAt });
       // Saving merges into the stored workout, so the marker has to be removed by name.
       if (reopened !== undefined) write(store.mergeMonth(monthKey(workout.date), { workouts: { [workout.id]: { reopened: store.del() } } }));
     },

@@ -170,6 +170,17 @@ export function prefillSets(count, target, last) {
   });
 }
 
+// A split target from what was done in a workout: the number of sets in it,
+// and the heaviest done set (most reps at that weight). Null with nothing done.
+export function targetFromSets(sets) {
+  let top = null;
+  for (const s of sets ?? []) {
+    if (!s.done) continue;
+    if (!top || s.kg > top.kg || (s.kg === top.kg && s.reps > top.reps)) top = s;
+  }
+  return top ? { sets: sets.length, reps: top.reps, kg: top.kg } : null;
+}
+
 // Heavier is better; at equal weight, more reps is better.
 export function compareSet(current, previous) {
   if (!current || !previous) return null;

@@ -1,6 +1,6 @@
 // Split editor: #/split lists the days, #/split/{dayId} edits one day.
 import { h, clear, ICONS, toast, confirmDialog, promptDialog, pickExercise, pickBodyParts } from '../ui.js';
-import { parseReps, parseKg, formatKg, DAY_COLORS } from '../logic.js';
+import { parseReps, parseKg, formatKg, formatDayMonth, DAY_COLORS } from '../logic.js';
 import { BODY_PARTS, partName, splitBalance, WEEKLY_SETS } from '../stats.js';
 import { EXERCISES, exerciseByName } from '../training/exercises.js';
 import { splitTabs } from './split-ui.js';
@@ -292,6 +292,7 @@ function howToLink(name) {
 
 function targetRow(repo, day, target, index) {
   const name = repo.exerciseName(target.exId);
+  const record = repo.personalRecord(target.exId);
 
   async function renameExercise() {
     const next = await promptDialog({ title: 'Rename exercise', label: 'Exercise name', value: name, confirmLabel: 'Save name' });
@@ -379,5 +380,14 @@ function targetRow(repo, day, target, index) {
       field('Reps', target.reps, 'numeric', parseReps, 'reps', String),
       field('Kg', target.kg, 'decimal', parseKg, 'kg', formatKg),
     ),
+    record
+      ? h(
+          'p',
+          { class: 'target-pr' },
+          h('span', { html: ICONS.trophy, style: 'display:flex' }),
+          h('strong', {}, `PR ${formatKg(record.kg)} kg × ${record.reps}`),
+          `· ${formatDayMonth(record.date)}`,
+        )
+      : null,
   );
 }

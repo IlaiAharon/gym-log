@@ -1,6 +1,6 @@
 // Profile statistics: pure functions with no DOM or database access, so they
 // can be tested directly. Only sets marked done, in finished workouts, count.
-import { addDays, parseDateKey, dateKey } from './logic.js';
+import { addDays, parseDateKey, dateKey, compareSet } from './logic.js';
 
 // ---------- Body parts ----------
 
@@ -237,21 +237,35 @@ export function strengthSeries(workouts, exId) {
   return points;
 }
 
-// Best set per exercise, newest record first. events: dates a lift beat an earlier best.
+// A personal record is the heaviest weight lifted; at that same weight, more
+// reps beat it. Less weight for more reps never does.
+export const beatsRecord = (set, record) => !record || compareSet(set, record) === 'better';
+
+// The record set among an exercise's done sets, or null.
+function topSetOf(exercise) {
+  let top = null;
+  for (const s of doneSetsOf(exercise)) {
+    if (!(s.kg >= 0) || !(s.reps > 0)) continue;
+    if (beatsRecord(s, top)) top = { kg: s.kg, reps: s.reps, e1rm: e1rm(s.kg, s.reps) };
+  }
+  return top;
+}
+
+// Record set per exercise, newest record first. events: dates a lift beat an earlier record.
 export function personalRecords(workouts, catalog = {}) {
   const best = new Map();
   const events = [];
   for (const w of finished(workouts).sort(byDateAsc)) {
     for (const ex of w.exercises ?? []) {
-      const b = bestSetOf(ex);
+      const b = topSetOf(ex);
       if (!b) continue;
       const prev = best.get(ex.exId);
-      if (prev && b.e1rm <= prev.e1rm) continue;
+      if (prev && !beatsRecord(b, prev)) continue;
       if (prev) events.push(w.date);
       best.set(ex.exId, { exId: ex.exId, exName: catalog[ex.exId]?.name ?? ex.name, ...b, date: w.date, improved: Boolean(prev) });
     }
   }
-  const records = [...best.values()].sort((a, b) => b.date.localeCompare(a.date) || b.e1rm - a.e1rm);
+  const records = [...best.values()].sort((a, b) => b.date.localeCompare(a.date) || b.kg - a.kg);
   return { records, events };
 }
 

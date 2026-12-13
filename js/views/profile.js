@@ -303,7 +303,7 @@ function prList(view, records, todayKey) {
             'div',
             { class: 'pr-text' },
             h('span', { class: 'pr-name' }, r.exName, r.date >= fresh ? h('span', { class: 'badge-new' }, 'New') : null),
-            h('span', { class: 'pr-meta' }, `${formatDayMonth(r.date)} · e1RM ${formatKg(r.e1rm)} kg`),
+            h('span', { class: 'pr-meta' }, formatDayMonth(r.date)),
           ),
           h('span', { class: 'pr-set' }, `${formatKg(r.kg)} kg × ${r.reps}`),
         ),

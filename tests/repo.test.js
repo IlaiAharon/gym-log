@@ -33,6 +33,7 @@ import {
   e1rm,
   strengthSeries,
   personalRecords,
+  beatsRecord,
   powerLevel,
   rankFor,
   computeStats,
@@ -430,6 +431,33 @@ await test('startWorkout pre-fills from the target, then from last time', () => 
   assertEqual(second.exercises[0].exId, bench);
 });
 
+await test('finishing a workout updates its day in the split, and records go by weight', () => {
+  const { repo, push, bench } = setupSplit();
+  const target = () => repo.getDay(push).exercises[0];
+  const first = repo.startWorkout(push, '2026-11-20');
+  first.exercises[0].sets = [S(6, 70), S(8, 65), S(5, 70), S(4, 70, false)];
+  repo.finishWorkout(first);
+  assertEqual([target().sets, target().reps, target().kg], [4, 6, 70], 'top set, all sets');
+  assertEqual([repo.personalRecord(bench).kg, repo.personalRecord(bench).reps], [70, 6]);
+  // Less weight for more reps isn't a record; same weight with more reps is.
+  const second = repo.startWorkout(push, '2026-11-24');
+  second.exercises[0].sets = [S(12, 60), S(7, 70, false)];
+  repo.finishWorkout(second);
+  assertEqual([repo.personalRecord(bench).kg, repo.personalRecord(bench).reps], [70, 6]);
+  assertEqual([target().sets, target().reps, target().kg], [2, 12, 60]);
+  const third = repo.startWorkout(push, '2026-11-27');
+  third.exercises[0].sets = [S(7, 70)];
+  repo.finishWorkout(third);
+  assertEqual([repo.personalRecord(bench).kg, repo.personalRecord(bench).reps], [70, 7]);
+  // Fixing an older workout doesn't wind the split back.
+  repo.reopenWorkout(first.id);
+  const open = repo.getActiveWorkout();
+  open.exercises[0].sets[0].kg = 72.5;
+  repo.finishWorkout(open);
+  assertEqual([target().sets, target().reps, target().kg], [1, 7, 70]);
+  assertEqual(repo.personalRecord(bench).kg, 72.5);
+});
+
 await test('active workout survives a restart (new repo on the same store)', () => {
   const { store, repo, push } = setupSplit();
   const w = repo.startWorkout(push, '2026-11-20');
@@ -605,8 +633,18 @@ await test('e1rm, strengthSeries and personalRecords', () => {
   const series = strengthSeries(workouts, 'b');
   assertEqual(series.map((p) => [p.date, p.e1rm, p.pr]), [['2026-11-01', 93.3, true], ['2026-11-08', 90.7, false], ['2026-11-15', 99.2, true]]);
   const { records, events } = personalRecords(workouts, { b: { name: 'Bench press' } });
-  assertEqual(records.map((r) => [r.exName, r.kg, r.reps, r.date]), [['Bench press', 85, 5, '2026-11-15']]);
+  assertEqual(records.map((r) => [r.exName, r.kg, r.reps, r.date]), [['Bench press', 85, 5, '2026-11-15'], ['Row', 0, 10, '2026-11-15']]);
   assertEqual(events, ['2026-11-15']);
+  // Records go by weight: same weight with more reps is a record, less weight with more reps isn't.
+  const byWeight = [
+    wk('2026-12-01', [['p', 'Pec deck', [[85, 6], [85, 5]]]]),
+    wk('2026-12-04', [['p', 'Pec deck', [[80, 12]]]]),
+    wk('2026-12-08', [['p', 'Pec deck', [[85, 7]]]]),
+  ];
+  const pec = personalRecords(byWeight);
+  assertEqual(pec.records.map((r) => [r.kg, r.reps, r.date]), [[85, 7, '2026-12-08']]);
+  assertEqual(pec.events, ['2026-12-08']);
+  assertEqual([beatsRecord({ kg: 87.5, reps: 1 }, pec.records[0]), beatsRecord({ kg: 85, reps: 7 }, pec.records[0]), beatsRecord({ kg: 80, reps: 20 }, pec.records[0])], [true, false, false]);
   assertEqual(mostTrainedExercise(workouts), 'b');
 });
 

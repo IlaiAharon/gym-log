@@ -18,6 +18,7 @@ import {
   MAX_REPS,
   MAX_KG,
 } from '../logic.js';
+import { beatsRecord } from '../stats.js';
 
 const KG_STEP = 2.5;
 const SAVE_DELAY = 600;
@@ -100,6 +101,16 @@ export function render(el, { repo, navigate }) {
   };
   const prevSet = (e, s) => lastFor(w.exercises[e].exId)?.sets[s];
 
+  // ---------- Personal records ----------
+
+  // Records from other finished workouts, so this one's sets can beat them.
+  const recordFor = (exId) => repo.personalRecord(exId);
+  const isNewPr = (exId, set) => {
+    const record = recordFor(exId);
+    return Boolean(record && set.done && set.reps > 0 && beatsRecord(set, record));
+  };
+  const newPrCount = () => w.exercises.filter((ex) => ex.sets.some((s) => isNewPr(ex.exId, s))).length;
+
   // ---------- Stats ----------
 
   const isToday = w.date === dateKey() && !w.reopened; // an edited workout shows its date, not a clock
@@ -164,6 +175,7 @@ export function render(el, { repo, navigate }) {
 
   function exerciseBlock(ex, exIndex) {
     const last = lastFor(ex.exId);
+    const record = recordFor(ex.exId);
     const complete = ex.sets.length > 0 && ex.sets.every((s) => s.done);
     return h(
       'section',
@@ -175,7 +187,19 @@ export function render(el, { repo, navigate }) {
           'div',
           { class: 'exercise-titles' },
           h('h2', { class: 'exercise-name' }, ex.name, complete ? h('span', { class: 'exercise-done', html: ICONS.check, 'aria-label': 'Done' }) : null),
-          h('p', { class: 'exercise-last' }, last ? `Last time ${formatDayMonth(last.date)}` : 'First time logging this'),
+          h(
+            'p',
+            { class: 'exercise-last' },
+            last ? `Last time ${formatDayMonth(last.date)}` : 'First time logging this',
+            record
+              ? h(
+                  'span',
+                  { class: 'exercise-pr', 'aria-label': `Personal record ${formatKg(record.kg)} kg for ${record.reps} reps` },
+                  h('span', { html: ICONS.trophy }),
+                  `PR ${formatKg(record.kg)} kg × ${record.reps}`,
+                )
+              : null,
+          ),
         ),
         h('button', {
           class: 'icon-btn',
@@ -228,7 +252,12 @@ export function render(el, { repo, navigate }) {
   function setRow(ex, exIndex, set, setIndex) {
     const prev = prevSet(exIndex, setIndex);
     const change = h('span', { class: 'set-change' });
-    changeLine(change, set, prev);
+    const prBadge = h('span', { class: 'set-pr', 'aria-label': 'New personal record' }, 'PR');
+    const refresh = () => {
+      changeLine(change, set, prev);
+      prBadge.hidden = !isNewPr(ex.exId, set);
+    };
+    refresh();
 
     const cell = (field) => {
       const f = FIELDS[field];
@@ -243,7 +272,7 @@ export function render(el, { repo, navigate }) {
       });
       input.addEventListener('focus', () => {
         input.select();
-        activeField = { input, set, field, refresh: () => changeLine(change, set, prev) };
+        activeField = { input, set, field, refresh };
         updateKeybar();
         setTimeout(() => input.closest('.set-row')?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 250);
       });
@@ -251,7 +280,7 @@ export function render(el, { repo, navigate }) {
         const parsed = f.parse(input.value);
         if (parsed === null) return;
         set[field] = Math.min(f.max, parsed);
-        changeLine(change, set, prev);
+        refresh();
         updateStats();
         saveSoon();
       });
@@ -278,6 +307,7 @@ export function render(el, { repo, navigate }) {
           save();
           if (set.done) {
             navigator.vibrate?.(12);
+            if (isNewPr(ex.exId, set)) toast(`New PR on ${ex.name}: ${formatKg(set.kg)} kg × ${set.reps}`);
             const again = list.querySelector(`[data-ex="${exIndex}"] .set-row:nth-child(${setIndex + 1}) .check`);
             again?.classList.add('just-done');
             again?.focus();
@@ -293,7 +323,7 @@ export function render(el, { repo, navigate }) {
       'li',
       { class: set.done ? 'set-row is-done' : 'set-row' },
       h('span', { class: 'set-n' }, String(setIndex + 1)),
-      h('span', { class: 'set-prev' }, prev ? `${formatKg(prev.kg)} kg × ${prev.reps}` : '–', change),
+      h('span', { class: 'set-prev' }, prev ? `${formatKg(prev.kg)} kg × ${prev.reps}` : '–', h('span', { class: 'set-notes' }, change, prBadge)),
       cell('kg'),
       cell('reps'),
       check,
@@ -447,11 +477,13 @@ export function render(el, { repo, navigate }) {
       });
       if (!ok) return;
     }
+    const prs = newPrCount();
     repo.finishWorkout(w);
     finished = true;
     rest = null;
     navigate(w.reopened ? '#/profile' : '#/home');
-    toast(w.reopened ? 'Changes saved' : 'Workout saved');
+    const saved = w.reopened ? 'Changes saved' : 'Workout saved';
+    toast(prs ? `${saved} · ${prs === 1 ? '1 new PR' : `${prs} new PRs`}` : saved);
   }
 
   async function discard() {

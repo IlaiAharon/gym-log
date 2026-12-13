@@ -1705,6 +1705,47 @@ body.kb-guess .sheet {
   line-height: 1.25;
 }
 
+/* Change from last time and the PR badge, under the previous set. */
+.set-notes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 6px;
+}
+
+.set-pr {
+  flex: none;
+  padding: 0 6px;
+  border-radius: 999px;
+  border: 1.5px solid var(--up);
+  color: var(--up);
+  font-size: var(--t-micro);
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: 0.04em;
+}
+
+.set-pr[hidden] {
+  display: none;
+}
+
+/* "PR 85 kg × 6" next to "Last time" on an exercise card. */
+.exercise-pr {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 10px;
+  color: var(--text);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.exercise-pr svg {
+  width: 14px;
+  height: 14px;
+  color: var(--up);
+}
+
 .set-change {
   display: inline-flex;
   align-items: center;
@@ -4620,6 +4661,29 @@ html[data-look='violet'] .heat-cell.is-today.is-on {
 .howto-row:last-child {
   border-bottom: 0;
   padding-bottom: 4px;
+}
+
+/* "PR 85 kg × 6 · 13 Dec" under an exercise's targets in the split editor. */
+.target-pr {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: var(--t-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+.target-pr strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.target-pr svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  color: var(--up);
 }
 
 /* Body part and "How to" under an exercise in the split editor. */
