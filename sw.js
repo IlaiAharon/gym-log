@@ -9,7 +9,7 @@
 // An old app version can run under a newer worker, so keep the messages below
 // ('getVersions', 'useVersion', 'installVersion', 'versions') working the same
 // way in every release.
-const VERSION = 'v35';
+const VERSION = 'v36';
 const CACHE = `gym-log-${VERSION}`;
 // Versions before this one have no version switcher in Settings, so they get
 // a small "Back to newest" bar added (VERSION_BAR below).
@@ -279,8 +279,19 @@ self.addEventListener('install', (event) => {
   event.waitUntil(
     (async () => {
       // cache: 'reload' skips the browser's HTTP cache so a new version gets fresh files.
+      // Every file must arrive with something in it: the host once sent some
+      // as empty files (v35), and a version saved like that can't open. If any
+      // is missing or empty nothing is saved, and the phone tries again later.
+      const responses = await Promise.all(
+        FILES.map(async (url) => {
+          const response = await fetch(new Request(url, { cache: 'reload' }));
+          if (!response.ok) throw new Error(`${url}: ${response.status}`);
+          if (!(await response.clone().blob()).size) throw new Error(`${url} came back empty`);
+          return [url, response];
+        }),
+      );
       const cache = await caches.open(CACHE);
-      await cache.addAll(FILES.map((url) => new Request(url, { cache: 'reload' })));
+      await Promise.all(responses.map(([url, response]) => cache.put(url, response)));
       const meta = await readMeta();
       meta.downloaded[VERSION] ??= Date.now();
       await writeMeta(meta);
@@ -297,6 +308,7 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     (async () => {
       const meta = await readMeta();
+      await dropBrokenVersions(meta);
       if (!meta.chosen || !(await caches.has(cacheName(meta.chosen)))) meta.chosen = VERSION;
       await prune(meta);
       await dropOldExercisePhotos();
@@ -305,6 +317,27 @@ self.addEventListener('activate', (event) => {
     })(),
   );
 });
+
+// Deletes saved versions that have an empty file (v35 on some phones), so a
+// phone using one goes back to this version instead of a blank screen.
+async function dropBrokenVersions(meta) {
+  for (const version of await downloadedVersions()) {
+    if (version === VERSION) continue;
+    const cache = await caches.open(cacheName(version));
+    let broken = false;
+    for (const request of await cache.keys()) {
+      const response = await cache.match(request);
+      if (!response || !(await response.blob()).size) {
+        broken = true;
+        break;
+      }
+    }
+    if (!broken) continue;
+    await caches.delete(cacheName(version));
+    delete meta.downloaded[version];
+    if (meta.chosen === version) meta.chosen = null;
+  }
+}
 
 // Removes exercise photos kept from before EXERCISE_PHOTOS last changed.
 async function dropOldExercisePhotos() {
